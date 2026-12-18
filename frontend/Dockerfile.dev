@@ -1,5 +1,9 @@
 FROM node:22-alpine
-RUN corepack enable && corepack prepare pnpm@10.34.3 --activate
+# Install pnpm with npm rather than corepack: corepack's bundled signing keys can be
+# out of date and fail the build with "Cannot find matching keyid".
+RUN npm install -g pnpm@10.34.3
+# Non-interactive installs (no prompts when the node_modules volume needs rebuilding).
+ENV CI=true
 WORKDIR /app
 EXPOSE 5173
-CMD ["sh", "-c", "pnpm install --frozen-lockfile && pnpm dev --host 0.0.0.0"]
+CMD ["sh", "-c", "pnpm install --frozen-lockfile && pnpm dev --host 0.0.0.0 --port 5173"]
