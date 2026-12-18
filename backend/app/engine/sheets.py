@@ -141,6 +141,13 @@ class _Sheets:
             json={"values": [row]}, writes=True, append=True,
         )  # fmt: skip
 
+    def write_cells(self, number: int, cells: dict[int, Any]) -> dict:
+        """Write only the given columns of one row, so other cells (and their formulas) stay untouched."""
+        tab = self.resolve_tab()
+        data = [{"range": f"'{tab}'!{col_letter(i)}{number}", "values": [[v]]} for i, v in sorted(cells.items())]
+        return self._call("POST", "/values:batchUpdate", json={"valueInputOption": "USER_ENTERED", "data": data},
+                          writes=True)  # fmt: skip
+
     def write_row(self, number: int, row: list) -> dict:
         a1 = f"A{number}:{col_letter(len(row) - 1)}{number}"
         return self._call("PUT", self._range(a1), params={"valueInputOption": "USER_ENTERED"},
@@ -160,7 +167,17 @@ def _check_columns(given: list[str], headers: list[str], tab: str) -> None:
                         missing=missing, columns=headers)  # fmt: skip
 
 
+_PLAIN_NUMBER = re.compile(r"-?(0|[1-9]\d*)(\.\d+)?")
+
+
 def _cell(value: Any) -> Any:
+    """Turn a value into a cell. Text is kept exactly as written.
+
+    Cells are written with USER_ENTERED so real numbers stay numbers. Text Google would
+    otherwise change is protected with a leading apostrophe (which Sheets hides):
+    - "+919847012345" or "098765" would become numbers and lose the + or the 0;
+    - text starting with = + - @ could run as a formula (form data is untrusted).
+    """
     if value is None:
         return ""
     if isinstance(value, bool | int | float):
@@ -168,12 +185,26 @@ def _cell(value: Any) -> Any:
     if isinstance(value, list | dict):
         import json
 
-        return json.dumps(value, ensure_ascii=False)
-    return str(value)
+        value = json.dumps(value, ensure_ascii=False)
+    text = str(value)
+    if _PLAIN_NUMBER.fullmatch(text):
+        return text
+    if text[:1] in ("=", "+", "-", "@", "'") or re.fullmatch(r"0\d+", text):
+        return "'" + text
+    return text
+
+
+def _shown(value: Any) -> Any:
+    """The value as the sheet shows it (without the protecting apostrophe)."""
+    return value[1:] if isinstance(value, str) and value.startswith("'") else value
 
 
 def _row_dict(headers: list[str], row: list) -> dict:
     return {h: (row[i] if i < len(row) else "") for i, h in enumerate(headers) if h}
+
+
+def _written_dict(headers: list[str], row: list) -> dict:
+    return {h: _shown(v) for h, v in _row_dict(headers, row).items()}
 
 
 def _find(headers: list[str], rows: list[list], column: str, value: Any) -> tuple[int, list] | None:
@@ -266,7 +297,7 @@ class SheetsAddRow(NodeType):
         updated = (res.get("updates") or {}).get("updatedRange", "")
         m = re.search(r"![A-Z]+(\d+)", updated)
         return NodeResult({"added": True, "tab": sheet.tab, "row_number": int(m.group(1)) if m else None,
-                           "row": _row_dict(headers, row)})  # fmt: skip
+                           "row": _written_dict(headers, row)})  # fmt: skip
 
 
 class SheetsUpdateRow(NodeType):
@@ -298,18 +329,19 @@ class SheetsUpdateRow(NodeType):
             by_lower = {k.lower(): v for k, v in values.items()}
             if found:
                 number, existing = found
-                row = [_cell(by_lower[h.lower()]) if h.lower() in by_lower else (existing[i] if i < len(existing) else "")
-                       for i, h in enumerate(headers)]  # fmt: skip
-                sheet.write_row(number, row)
+                cells = {i: _cell(by_lower[h.lower()]) for i, h in enumerate(headers) if h and h.lower() in by_lower}
+                sheet.write_cells(number, cells)
+                row = [cells[i] if i in cells else (existing[i] if i < len(existing) else "")
+                       for i in range(len(headers))]  # fmt: skip
                 return NodeResult({"updated": True, "added": False, "row_number": number, "tab": sheet.tab,
-                                   "row": _row_dict(headers, row)})  # fmt: skip
+                                   "row": _written_dict(headers, row)})  # fmt: skip
             if not config.add_if_missing:
                 raise permanent("SHEETS_ROW_NOT_FOUND",
                                 f"No row in “{sheet.tab}” where {config.match_column} is “{config.match_value}”.")  # fmt: skip
             by_lower.setdefault(config.match_column.lower(), config.match_value)
             row = [_cell(by_lower.get(h.lower())) if h else "" for h in headers]
             sheet.append(row)
-            return NodeResult({"updated": False, "added": True, "tab": sheet.tab, "row": _row_dict(headers, row)})
+            return NodeResult({"updated": False, "added": True, "tab": sheet.tab, "row": _written_dict(headers, row)})
         finally:
             sheet.close()
 

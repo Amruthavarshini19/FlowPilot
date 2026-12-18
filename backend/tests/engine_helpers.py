@@ -143,6 +143,26 @@ class FakeGoogle:
             tab, _, a1 = raw.partition("!")
             return tab.strip("'"), a1
 
+        def user_entered(v):
+            """Mimic how Sheets reads USER_ENTERED input, which is what bit us for real."""
+            if not isinstance(v, str):
+                return v
+            if v.startswith("'"):
+                return v[1:]  # apostrophe = keep as text
+            if v.startswith("="):
+                return "FORMULA:" + v
+            if _re.fullmatch(r"[+-]?\d+(\.\d+)?", v):
+                return str(float(v)).removesuffix(".0") if "." in v else str(int(v))  # loses + and leading 0
+            return v
+
+        g.user_entered = user_entered
+
+        def col_index(letters):
+            n = 0
+            for ch in letters:
+                n = n * 26 + (ord(ch) - 64)
+            return n - 1
+
         class Handler(BaseHTTPRequestHandler):
             def _send(self, status, payload):
                 data = json.dumps(payload).encode()
@@ -186,6 +206,21 @@ class FakeGoogle:
                 if sid not in g.sheets:
                     return self._send(404, {"error": {"message": "Requested entity was not found."}})
                 book = g.sheets[sid]
+                if "/values:batchUpdate" in path:
+                    payload = json.loads(body or "{}")
+                    assert payload.get("valueInputOption") == "USER_ENTERED"
+                    for item in payload["data"]:
+                        tab, _, a1 = item["range"].partition("!")
+                        rows = book[tab.strip("'")]
+                        cm = _re.fullmatch(r"([A-Z]+)(\d+)", a1)
+                        col, n = col_index(cm.group(1)), int(cm.group(2))
+                        while len(rows) < n:
+                            rows.append([])
+                        row = rows[n - 1]
+                        while len(row) <= col:
+                            row.append("")
+                        row[col] = user_entered(item["values"][0][0])
+                    return self._send(200, {"totalUpdatedCells": len(payload["data"])})
                 if "/values/" not in path:
                     return self._send(200, {"sheets": [{"properties": {"title": t}} for t in book]})
                 tab, a1 = parse_range(path)
@@ -198,14 +233,14 @@ class FakeGoogle:
                     return self._send(200, {"values": rows})
                 payload = json.loads(body or "{}")
                 if self.command == "POST":  # append
-                    rows.append(payload["values"][0])
+                    rows.append([user_entered(v) for v in payload["values"][0]])
                     n = len(rows)
                     return self._send(200, {"updates": {"updatedRange": f"'{tab}'!A{n}:Z{n}"}})
                 if self.command == "PUT":
                     n = int(_re.match(r"A(\d+)", a1).group(1))
                     while len(rows) < n:
                         rows.append([])
-                    rows[n - 1] = payload["values"][0]
+                    rows[n - 1] = [user_entered(v) for v in payload["values"][0]]
                     return self._send(200, {"updatedRange": f"'{tab}'!{a1}"})
                 return self._send(405, {})
 
