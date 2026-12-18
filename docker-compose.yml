@@ -15,8 +15,9 @@ x-backend: &backend
     TEST_DATABASE_URL: postgresql+psycopg://flowpilot:flowpilot@postgres:5432/flowpilot_test
     REDIS_URL: redis://redis:6379/0
     TEST_REDIS_URL: redis://redis:6379/15
-    SMTP_HOST: mailpit
-    SMTP_PORT: "1025"
+    # Real email when SMTP_HOST is set in .env; otherwise the local test inbox (Mailpit).
+    SMTP_HOST: ${SMTP_HOST:-mailpit}
+    SMTP_PORT: ${SMTP_PORT:-1025}
     # Windows bind mounts don't deliver file-change events; poll instead.
     WATCHFILES_FORCE_POLLING: "true"
   volumes:

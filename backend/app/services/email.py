@@ -47,7 +47,8 @@ def deliver(msg: OutgoingEmail) -> None:
         if settings.smtp_use_tls:
             smtp.starttls()
         if settings.smtp_user and settings.smtp_password:
-            smtp.login(settings.smtp_user, settings.smtp_password.get_secret_value())
+            # Gmail shows App Passwords in groups of four; the spaces are not part of it.
+            smtp.login(settings.smtp_user, settings.smtp_password.get_secret_value().replace(" ", ""))
         smtp.send_message(em)
     log.info("Email sent to %s: %s", msg.to, msg.subject)
 
