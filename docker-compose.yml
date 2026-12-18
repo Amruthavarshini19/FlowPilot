@@ -85,6 +85,8 @@ services:
     environment:
       VITE_API_PROXY: http://api:8000
       VITE_USE_POLLING: "true"
+      # Keep pnpm's package cache inside the node_modules volume, not in your project folder.
+      npm_config_store_dir: /app/node_modules/.pnpm-store
     ports: ["5173:5173"]
     volumes:
       - ./frontend:/app

@@ -1,5 +1,5 @@
 import { Webhook } from "lucide-react";
-import { siGmail, siGooglesheets, siPaytm, siRazorpay, siShopify, siWhatsapp, siZoho } from "simple-icons";
+import { siGmail, siGooglesheets, siPaytm, siRazorpay, siShopify, siWhatsapp, siZoho } from "@/components/brandIcons";
 import { cx } from "@/lib/cx";
 
 export type BrandName = "WhatsApp" | "Razorpay" | "Paytm" | "Zoho" | "Tally" | "Google Sheets" | "Gmail" | "Slack" | "Shopify";
