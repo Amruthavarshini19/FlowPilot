@@ -1,0 +1,10 @@
+{
+  "description": "Build and run reliable business automations with drag-and-drop workflows, AI assistance, live run tracking, automatic retries, and clear failure explanations.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
