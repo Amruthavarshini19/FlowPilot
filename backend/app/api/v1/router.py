@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api.v1 import auth, connections, health, hooks, me, runs, workflows, workspaces
+from app.api.v1 import auth, connections, health, hooks, live, me, runs, workflows, workspaces
 
 api_router = APIRouter()
 api_router.include_router(health.router)
@@ -11,3 +11,4 @@ api_router.include_router(workflows.router)
 api_router.include_router(runs.router)
 api_router.include_router(hooks.router)
 api_router.include_router(connections.router)
+api_router.include_router(live.router)

@@ -79,7 +79,7 @@ docker compose exec api alembic upgrade head
 | 0 | Foundation: monorepo, Docker stack, FastAPI/Celery skeleton, frontend routing | Done |
 | 1 | Accounts & workspaces: signup, email verification, login, onboarding | Done |
 | 2 | Workflow engine, webhooks, schedules, retries, runs UI, Google Sheets | Done |
-| 3 | Canvas & live runs: React Flow builder, versions, webhooks, schedules, live run view | Planned |
+| 3 | Drag-and-drop canvas, live run view (server-sent events), launch templates for support, invoices, onboarding, events | Done |
 | 4 | Teams & security: invites, roles, encrypted connections, audit log, alerts | Planned |
 | 5 | AI: describe-to-build, AI classify step, "Why did this fail?" | Planned |
 | 6 | Dashboard metrics, Google sign-in, deployment, load test | Planned |

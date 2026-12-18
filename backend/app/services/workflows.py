@@ -254,7 +254,7 @@ def workflow_detail(db: Session, wf: Workflow) -> dict:
     return {
         **workflow_base(wf, active.number if active else None),
         "draft_definition": wf.draft_definition,
-        "has_unpublished_changes": active is None or active.definition != wf.draft_definition,
+        "has_unpublished_changes": active is None or _logic(active.definition) != _logic(wf.draft_definition),
         "issues": [i.model_dump() for i in issues],
         "webhook_url": webhook_url(wf),
         "listening": bool(wf.listen_until and wf.listen_until > clock.now()),
@@ -269,3 +269,10 @@ def workflow_detail(db: Session, wf: Workflow) -> dict:
 
 def node_catalog() -> list[dict]:
     return [nt.describe() for nt in NODE_TYPES.values()]
+
+
+def _logic(definition: dict | None) -> dict:
+    """The definition without where boxes sit on the canvas: moving a box isn't a change worth publishing."""
+    d = definition or {}
+    return {"nodes": [{k: v for k, v in n.items() if k != "position"} for n in d.get("nodes", [])],
+            "edges": d.get("edges", [])}  # fmt: skip

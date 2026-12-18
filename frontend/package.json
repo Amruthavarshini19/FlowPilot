@@ -13,11 +13,11 @@
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.8",
+    "@xyflow/react": "^12.12.1",
     "lucide-react": "^1.91.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "react-router-dom": "^7.18.8",
-    "simple-icons": "^16.40.0"
+    "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",

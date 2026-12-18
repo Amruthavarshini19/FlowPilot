@@ -7,7 +7,20 @@ import { FormError } from "@/components/forms";
 import { HANDLE_LABEL, Json, RunStatusBadge, StatusIcon, TRIGGER_LABEL, ago, duration, until } from "@/components/run";
 import { api, TERMINAL, type RunDetail as Run, type RunSummary, type StepRecord } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
-import { useRun, useWs } from "@/lib/queries";
+import { useNodeTypes, useRun, useWs } from "@/lib/queries";
+import { FlowCanvas, type StepStatus } from "@/components/canvas";
+
+const RANK: Record<string, number> = { failed: 6, unknown: 5, retrying: 4, running: 3, waiting: 2, succeeded: 1, skipped: 0 };
+
+/** One colour per box: a loop body step that failed for any item shows as failed. */
+export function statusByNode(steps: StepRecord[]): Record<string, StepStatus> {
+  const out: Record<string, StepStatus> = {};
+  for (const s of steps) {
+    const cur = out[s.node_id];
+    if (!cur || (RANK[s.status] ?? 0) > (RANK[cur] ?? 0)) out[s.node_id] = s.status;
+  }
+  return out;
+}
 
 const KIND_HELP = {
   retryable: "Temporary problem. FlowPilot retries these automatically.",
@@ -19,7 +32,7 @@ function StepCard({ step, open, onToggle }: { step: StepRecord; open: boolean; o
   const [tab, setTab] = useState<"output" | "input" | "attempts">(step.error ? "attempts" : "output");
   const failed = ["failed", "unknown"].includes(step.status);
   return (
-    <div className={`step ${step.status} ${open ? "open" : ""}`}>
+    <div className={`step ${step.status} ${open ? "open" : ""}`} data-node={step.node_id}>
       <button className="stepHead" onClick={onToggle} aria-expanded={open}>
         <span className="stepDot">
           <StatusIcon status={step.status} />
@@ -86,6 +99,7 @@ export function RunDetail() {
   const qc = useQueryClient();
   const { base, canEdit } = useWs();
   const run = useRun(runId);
+  const nodeTypes = useNodeTypes();
   const [openSteps, setOpen] = useState<Set<string>>(new Set());
 
   const action = useMutation({
@@ -173,12 +187,28 @@ export function RunDetail() {
         </div>
       )}
 
+      {nodeTypes.data && r.definition?.nodes?.length > 0 && (
+        <section className="runCanvas" aria-label="Workflow map for this run">
+          <FlowCanvas
+            def={r.definition}
+            types={Object.fromEntries(nodeTypes.data.map((t) => [t.type, t]))}
+            status={statusByNode(r.steps)}
+            onSelect={(id) => {
+              if (!id) return;
+              const ids = r.steps.filter((s) => s.node_id === id).map((s) => s.id);
+              setOpen(new Set([...openSteps, ...ids]));
+              document.querySelector(`[data-node="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+            }}
+          />
+        </section>
+      )}
+
       <div className="runDetail">
         <section className="runTimeline">
           <div className="liveLine">
             {!finished ? (
-              <Badge tone="success">
-                <span className="pulse" /> Updating live
+              <Badge tone={run.live ? "success" : "neutral"}>
+                <span className="pulse" /> {run.live ? "Live" : "Checking every few seconds"}
               </Badge>
             ) : (
               <Badge>Finished {ago(r.finished_at)}</Badge>

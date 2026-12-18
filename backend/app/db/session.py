@@ -37,3 +37,12 @@ def get_db() -> Iterator[Session]:
         raise
     finally:
         db.close()
+
+
+def _install_live_updates() -> None:
+    from app.services import live
+
+    live.install()
+
+
+_install_live_updates()

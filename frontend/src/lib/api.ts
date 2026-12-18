@@ -32,7 +32,7 @@ type Options = Omit<RequestInit, "body"> & { body?: unknown };
 // One refresh at a time, shared by every request that hit an expired login token.
 let refreshing: Promise<boolean> | null = null;
 
-function refreshSession(): Promise<boolean> {
+export function refreshSession(): Promise<boolean> {
   refreshing ??= fetch(`${API_BASE}/auth/refresh`, { method: "POST", credentials: "include" })
     .then(async (res) => {
       if (res.ok) return true;

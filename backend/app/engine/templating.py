@@ -5,7 +5,7 @@ Runs in a Jinja sandbox: users can read data and use filters, but cannot call Py
 
 import json
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -94,6 +94,76 @@ def datetime_ist(value: Any) -> str:
     return local.strftime("%d %b %Y, ") + local.strftime("%I:%M %p").lstrip("0") + " IST"
 
 
+_DATE_FORMATS = ("%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%d %b %Y", "%d %B %Y", "%d-%b-%Y", "%d %b, %Y")
+
+
+def _parse_date(value: Any) -> date | None:
+    """A calendar date in IST. Reads ISO dates and the Indian day-first forms people type in sheets."""
+    if isinstance(value, datetime):
+        return (value if value.tzinfo else value.replace(tzinfo=IST)).astimezone(IST).date()
+    if isinstance(value, date):
+        return value
+    text = str(value or "").strip()
+    if not text:
+        return None
+    if re.match(r"^\d{4}-\d{2}-\d{2}", text):
+        if len(text) == 10:
+            return date.fromisoformat(text)
+        dt = _parse_dt(text)
+        if dt is None:
+            return None
+        return (dt if "+" in text[10:] or text.endswith("Z") else dt.replace(tzinfo=IST)).astimezone(IST).date()
+    text = text.split(",")[0] if re.match(r"^\d{1,2} [A-Za-z]{3} \d{4},", text) else text  # "18 Dec 2026, 9:09 PM IST"
+    for fmt in _DATE_FORMATS:
+        try:
+            return datetime.strptime(text, fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def _today_ist() -> date:
+    from app.engine import clock
+
+    return clock.now().astimezone(IST).date()
+
+
+def days_since(value: Any) -> int | None:
+    """Whole days from that date to today (IST). 0 = today, 3 = three days ago, negative = in the future."""
+    d = _parse_date(value)
+    return (_today_ist() - d).days if d else None
+
+
+def days_until(value: Any) -> int | None:
+    d = _parse_date(value)
+    return (d - _today_ist()).days if d else None
+
+
+def add_days(value: Any, days: Any = 0) -> str:
+    """'2026-12-18' + 7 -> '2026-12-25'. Use with a delay: “until {{ trigger.body.start | add_days(7) }} 10:00”."""
+    d = _parse_date(value)
+    try:
+        n = int(float(days))
+    except (TypeError, ValueError):
+        n = 0
+    return (d + timedelta(days=n)).isoformat() if d else ""
+
+
+def add_hours(value: Any, hours: Any = 0) -> str:
+    """'2026-12-24T17:00:00+05:30' - 2 hours -> '2026-12-24T15:00:00+05:30' (a plain time is read as IST)."""
+    text = str(value or "").strip().replace(" ", "T", 1)
+    dt = _parse_dt(text)
+    if dt is None:
+        return ""
+    if not ("+" in text[10:] or text.endswith("Z")):
+        dt = dt.replace(tzinfo=IST)
+    try:
+        n = float(hours)
+    except (TypeError, ValueError):
+        n = 0
+    return (dt + timedelta(hours=n)).astimezone(IST).isoformat(timespec="minutes")
+
+
 def phone_in(value: Any) -> str:
     """Normalise Indian mobile numbers to +91XXXXXXXXXX; anything else is returned unchanged."""
     digits = re.sub(r"\D", "", str(value or ""))
@@ -136,6 +206,10 @@ _env.filters.update(
     date_ist=date_ist,
     datetime_ist=datetime_ist,
     phone_in=phone_in,
+    days_since=days_since,
+    days_until=days_until,
+    add_days=add_days,
+    add_hours=add_hours,
     json=_tojson,
 )
 _env.tests["gstin"] = is_gstin

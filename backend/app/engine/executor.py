@@ -169,6 +169,7 @@ class _Runner:
         step = self._new_step(trigger, status=StepStatus.succeeded)
         step.output = run.input or {}
         step.handle = "next"
+        step.started_at = run.started_at
         step.finished_at = run.started_at
         step.duration_ms = 0
         self._save_output(trigger.id, run.input or {})

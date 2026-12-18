@@ -17,6 +17,20 @@ def _e(source: str, target: str, handle: str = "next") -> dict:
     return {"source": source, "target": target, "handle": handle}
 
 
+# Simple keyword rules until the AI classifier arrives (Phase 5). Anything unmatched is “Unclassified”,
+# never dropped (research doc UC-08).
+_TEXT = "(trigger.body.subject ~ ' ' ~ trigger.body.message) | lower"
+_URGENT_TEST = " or ".join(f"'{w}' in {_TEXT}" for w in ("urgent", "asap", "not working", "immediately", "angry"))
+_CATEGORY = (
+    "{% set t = " + _TEXT + " %}"
+    "{% if 'refund' in t or 'payment' in t or 'invoice' in t or 'charged' in t %}Billing"
+    "{% elif 'delivery' in t or 'shipping' in t or 'courier' in t or 'order' in t %}Delivery"
+    "{% elif 'login' in t or 'password' in t or 'error' in t or 'not working' in t %}Technical"
+    "{% else %}Unclassified{% endif %}"
+)
+_URGENCY = "{{ 'Urgent' if (" + _URGENT_TEST + ") else 'Normal' }}"
+
+
 TEMPLATES: list[dict] = [
     {
         "key": "enquiry_alert",
@@ -448,6 +462,490 @@ TEMPLATES: list[dict] = [
                 _e("stock", "each_item"),
                 _e("each_item", "is_low", "each"),
                 _e("is_low", "alert", "true"),
+            ],  # fmt: skip
+        },
+    },
+    {
+        "key": "support_triage",
+        "name": "Support ticket triage",
+        "category": "Support",
+        "use_case": "UC-08",
+        "description": "Each support request gets a ticket number, a category and an urgency, is logged in your "
+        "Google Sheet, and the customer gets an acknowledgement. Urgent ones alert you at once.",
+        "apps": ["Webhook", "Google Sheets", "Email"],
+        "goals": ["support_tickets"],
+        "needs": ["google"],
+        "sample_input": {
+            "name": "Arjun Rao",
+            "email": "arjun@example.com",
+            "subject": "Refund not received",
+            "message": "I returned my order 10 days ago and the refund is still not here. Please help, it's urgent.",
+        },  # fmt: skip
+        "definition": {
+            "nodes": [
+                _n("ticket", "trigger.webhook", "Support request received"),
+                _n(
+                    "sort",
+                    "data.set",
+                    "Number and sort it",
+                    fields=[
+                        {"key": "ticket_no", "value": "T-{{ run.id[4:] }}"},
+                        {"key": "category", "value": _CATEGORY},
+                        {"key": "urgency", "value": _URGENCY},
+                        {
+                            "key": "reply_within",
+                            "value": "{{ '4 business hours' if (" + _URGENT_TEST + ") else '1 business day' }}",
+                        },
+                    ],
+                ),  # fmt: skip
+                _n(
+                    "log",
+                    "sheets.add_row",
+                    "Add it to the ticket sheet",
+                    connection_id=GOOGLE,
+                    spreadsheet="",
+                    tab="",
+                    values=[
+                        {"key": "Ticket", "value": "{{ steps.sort.ticket_no }}"},
+                        {"key": "Received", "value": "{{ now | datetime_ist }}"},
+                        {"key": "Name", "value": "{{ trigger.body.name }}"},
+                        {"key": "Email", "value": "{{ trigger.body.email }}"},
+                        {"key": "Subject", "value": "{{ trigger.body.subject }}"},
+                        {"key": "Category", "value": "{{ steps.sort.category }}"},
+                        {"key": "Urgency", "value": "{{ steps.sort.urgency }}"},
+                        {"key": "Status", "value": "Open"},
+                    ],
+                ),  # fmt: skip
+                _n(
+                    "acknowledge",
+                    "action.email",
+                    "Acknowledge the customer",
+                    to="{{ trigger.body.email }}",
+                    reply_to=OWNER,
+                    subject="We got your request ({{ steps.sort.ticket_no }})",
+                    body="Hi {{ trigger.body.name }},\n\nThanks for writing to us. Your ticket number is "
+                    "{{ steps.sort.ticket_no }}. We'll reply within {{ steps.sort.reply_within }}.\n\n"
+                    "You wrote:\n{{ trigger.body.message }}",
+                ),  # fmt: skip
+                _n(
+                    "is_urgent",
+                    "logic.condition",
+                    "Is it urgent?",
+                    rules=[{"left": "{{ steps.sort.urgency }}", "operator": "equals", "right": "Urgent"}],
+                ),  # fmt: skip
+                _n(
+                    "alert",
+                    "action.email",
+                    "Alert me",
+                    to=OWNER,
+                    subject="URGENT {{ steps.sort.category | lower }} ticket {{ steps.sort.ticket_no }} from "
+                    "{{ trigger.body.name }}",
+                    body="{{ trigger.body.name }} ({{ trigger.body.email }}) wrote:\n\n{{ trigger.body.subject }}\n"
+                    "{{ trigger.body.message }}\n\nThey were told to expect a reply within 4 business hours.",
+                ),  # fmt: skip
+            ],
+            "edges": [
+                _e("ticket", "sort"),
+                _e("sort", "log"),
+                _e("log", "acknowledge"),
+                _e("acknowledge", "is_urgent"),
+                _e("is_urgent", "alert", "true"),
+            ],  # fmt: skip
+        },
+    },
+    {
+        "key": "overdue_invoices",
+        "name": "Overdue invoice reminders",
+        "category": "Finance",
+        "use_case": "UC-12",
+        "description": "Every day at 10 AM IST, read your invoice sheet (Invoice, Customer, Email, Amount, Due date, "
+        "Status, Last reminded). Unpaid invoices get a polite reminder; after 15 days a firmer one, and you're "
+        "told. Paid or Disputed ones are skipped, and nobody is reminded twice in a day.",
+        "apps": ["Schedule", "Google Sheets", "Email"],
+        "goals": ["payments_invoices", "reminders_followups"],
+        "needs": ["google"],
+        "sample_input": {},
+        "definition": {
+            "nodes": [
+                _n("daily", "trigger.schedule", "Every day at 10 AM", frequency="daily", time="10:00"),
+                _n(
+                    "invoices",
+                    "sheets.get_rows",
+                    "Read the invoice sheet",
+                    connection_id=GOOGLE,
+                    spreadsheet="",
+                    tab="",
+                ),  # fmt: skip
+                _n(
+                    "each_invoice", "logic.loop", "For each invoice", items="{{ steps.invoices.rows }}", max_items=200
+                ),  # fmt: skip
+                _n(
+                    "is_due",
+                    "logic.filter",
+                    "Unpaid, overdue, not reminded today",
+                    match="all",
+                    rules=[
+                        {"left": "{{ item.Status }}", "operator": "not_equals", "right": "Paid"},
+                        {"left": "{{ item.Status }}", "operator": "not_equals", "right": "Disputed"},
+                        {"left": "{{ item.Email }}", "operator": "is_not_empty", "right": ""},
+                        {"left": "{{ item['Due date'] | days_since }}", "operator": "at_least", "right": "1"},
+                        {
+                            "left": "{{ (item['Last reminded'] | days_since) != 0 }}",
+                            "operator": "equals",
+                            "right": "true",
+                        },
+                    ],
+                    stop_reason="Paid, disputed, not yet due, or already reminded today",
+                ),  # fmt: skip
+                _n(
+                    "how_late",
+                    "logic.condition",
+                    "Overdue 15 days or more?",
+                    rules=[{"left": "{{ item['Due date'] | days_since }}", "operator": "at_least", "right": "15"}],
+                ),
+                _n(
+                    "gentle",
+                    "action.email",
+                    "Send a polite reminder",
+                    to="{{ item.Email }}",
+                    reply_to=OWNER,
+                    subject="Reminder: invoice {{ item.Invoice }} for {{ item.Amount | inr }}",
+                    body="Hi {{ item.Customer }},\n\nA friendly reminder that invoice {{ item.Invoice }} for "
+                    "{{ item.Amount | inr }} was due on {{ item['Due date'] }}. If you've already paid, please "
+                    "ignore this and thank you!\n\nJust reply to this email with any questions.",
+                ),  # fmt: skip
+                _n(
+                    "firm",
+                    "action.email",
+                    "Send a firmer reminder",
+                    to="{{ item.Email }}",
+                    reply_to=OWNER,
+                    subject="Overdue: invoice {{ item.Invoice }} ({{ item['Due date'] | days_since }} days)",
+                    body="Hi {{ item.Customer }},\n\nInvoice {{ item.Invoice }} for {{ item.Amount | inr }} is now "
+                    "{{ item['Due date'] | days_since }} days overdue (due {{ item['Due date'] }}). Please arrange "
+                    "payment, or reply to let us know if there's a problem with it.",
+                ),  # fmt: skip
+                _n(
+                    "tell_owner",
+                    "action.email",
+                    "Tell me",
+                    to=OWNER,
+                    subject="{{ item.Customer }}: {{ item.Amount | inr }} overdue {{ item['Due date'] | days_since }} "
+                    "days",
+                    body="A firmer reminder went to {{ item.Customer }} ({{ item.Email }}) for invoice "
+                    "{{ item.Invoice }}.{% if (item['Due date'] | days_since) >= 30 %}\n\nIt's over 30 days "
+                    "overdue: time for a phone call.{% endif %}",
+                ),  # fmt: skip
+                _n(
+                    "mark",
+                    "sheets.update_row",
+                    "Note the reminder in the sheet",
+                    connection_id=GOOGLE,
+                    spreadsheet="",
+                    tab="",
+                    match_column="Invoice",
+                    match_value="{{ item.Invoice }}",
+                    values=[{"key": "Last reminded", "value": "{{ today }}"}],
+                    add_if_missing=False,
+                ),  # fmt: skip
+            ],
+            "edges": [
+                _e("daily", "invoices"),
+                _e("invoices", "each_invoice"),
+                _e("each_invoice", "is_due", "each"),
+                _e("is_due", "how_late"),
+                _e("how_late", "gentle", "false"),
+                _e("how_late", "firm", "true"),
+                _e("firm", "tell_owner"),
+                _e("gentle", "mark"),
+                _e("tell_owner", "mark"),
+            ],  # fmt: skip
+        },
+    },
+    {
+        "key": "employee_onboarding",
+        "name": "Employee onboarding",
+        "category": "HR",
+        "use_case": "UC-21",
+        "description": "When a new hire is added, ask IT for their accounts, send the manager a checklist and the "
+        "hire a welcome note, all at once. Then check in on day 1 and day 7, timed from the start date.",
+        "apps": ["Webhook", "Email", "Delay"],
+        "goals": ["hr_approvals"],
+        "sample_input": {
+            "name": "Sneha Iyer",
+            "email": "sneha@example.com",
+            "role": "Customer support executive",
+            "manager_email": "manager@example.com",
+            "start_date": "2027-01-04",
+        },  # fmt: skip
+        "definition": {
+            "nodes": [
+                _n("hired", "trigger.webhook", "New hire added"),
+                _n(
+                    "it",
+                    "action.email",
+                    "Ask IT for accounts",
+                    to=OWNER,
+                    subject="Accounts needed for {{ trigger.body.name }} by {{ trigger.body.start_date | date_ist }}",
+                    body="Please set up email, chat and tool accounts for {{ trigger.body.name }} "
+                    "({{ trigger.body.role }}), starting {{ trigger.body.start_date | date_ist }}.",
+                ),  # fmt: skip
+                _n(
+                    "checklist",
+                    "action.email",
+                    "Send the manager a checklist",
+                    to="{{ trigger.body.manager_email }}",
+                    subject="Onboarding checklist for {{ trigger.body.name }}",
+                    body="{{ trigger.body.name }} joins as {{ trigger.body.role }} on "
+                    "{{ trigger.body.start_date | date_ist }}.\n\nBefore day 1:\n- Plan their first week\n"
+                    "- Pick a buddy\n- Share the team calendar\n\nOn day 1:\n- Welcome meeting\n- Walk through tools"
+                    "\n- Set 30-day goals",
+                ),  # fmt: skip
+                _n(
+                    "welcome",
+                    "action.email",
+                    "Welcome the new hire",
+                    to="{{ trigger.body.email }}",
+                    reply_to="{{ trigger.body.manager_email }}",
+                    subject="Welcome aboard, {{ trigger.body.name }}!",
+                    body="Hi {{ trigger.body.name }},\n\nWe're delighted you're joining us as "
+                    "{{ trigger.body.role }}. See you on {{ trigger.body.start_date | date_ist }} at 9:30 AM. "
+                    "Reply to this email if you have any questions before then.",
+                ),  # fmt: skip
+                _n(
+                    "until_day1",
+                    "logic.delay",
+                    "Wait for day 1",
+                    mode="until",
+                    until="{{ trigger.body.start_date }} 09:00",
+                ),  # fmt: skip
+                _n(
+                    "day1",
+                    "action.email",
+                    "Day 1 reminder",
+                    to="{{ trigger.body.manager_email }}",
+                    subject="{{ trigger.body.name }} starts today",
+                    body="{{ trigger.body.name }} starts today as {{ trigger.body.role }}. Don't forget the welcome "
+                    "meeting and the tools walkthrough.",
+                ),  # fmt: skip
+                _n(
+                    "until_day7",
+                    "logic.delay",
+                    "Wait a week",
+                    mode="until",
+                    until="{{ trigger.body.start_date | add_days(7) }} 10:00",
+                ),  # fmt: skip
+                _n(
+                    "day7",
+                    "action.email",
+                    "Week 1 check-in",
+                    to="{{ trigger.body.manager_email }}",
+                    cc="{{ trigger.body.email }}",
+                    subject="Week 1 check-in: {{ trigger.body.name }}",
+                    body="It's been a week since {{ trigger.body.name }} started. A good time for a short check-in: "
+                    "what's going well, what's confusing, and is anything still missing?",
+                ),  # fmt: skip
+            ],
+            "edges": [
+                _e("hired", "it"),
+                _e("hired", "checklist"),
+                _e("hired", "welcome"),
+                _e("welcome", "until_day1"),
+                _e("until_day1", "day1"),
+                _e("day1", "until_day7"),
+                _e("until_day7", "day7"),
+            ],  # fmt: skip
+        },
+    },
+    {
+        "key": "event_registration",
+        "name": "Event registration and reminders",
+        "category": "Education and clubs",
+        "use_case": "UC-23",
+        "description": "Registrations go into your attendee sheet with a ticket code. Repeat sign-ups are ignored, "
+        "and once the event is full people go on a waitlist. Confirmed attendees get reminders a day and two "
+        "hours before, unless you've marked them Cancelled.",
+        "apps": ["Webhook", "Google Sheets", "Email", "Delay"],
+        "goals": ["events_clubs", "reminders_followups"],
+        "needs": ["google"],
+        "sample_input": {
+            "name": "Kavya Nair",
+            "email": "kavya@example.com",
+            "phone": "98765 43210",
+            "event": "Diwali Mela 2026",
+            "event_date": "2026-12-24T17:00:00+05:30",
+            "capacity": 100,
+        },  # fmt: skip
+        "definition": {
+            "nodes": [
+                _n("registered", "trigger.webhook", "Registration form submitted"),
+                _n(
+                    "already",
+                    "sheets.find_row",
+                    "Already registered?",
+                    connection_id=GOOGLE,
+                    spreadsheet="",
+                    tab="",
+                    match_column="Email",
+                    match_value="{{ trigger.body.email }}",
+                ),  # fmt: skip
+                _n(
+                    "attendees",
+                    "sheets.get_rows",
+                    "Count the confirmed seats",
+                    connection_id=GOOGLE,
+                    spreadsheet="",
+                    tab="",
+                ),  # fmt: skip
+                _n(
+                    "has_seat",
+                    "logic.condition",
+                    "Seats left?",
+                    rules=[
+                        {
+                            "left": "{{ steps.attendees.rows | selectattr('Status', 'equalto', 'Confirmed') | list "
+                            "| length }}",
+                            "operator": "less_than",
+                            "right": "{{ trigger.body.capacity | default(100, true) }}",
+                        }
+                    ],
+                ),  # fmt: skip
+                _n(
+                    "confirm_row",
+                    "sheets.add_row",
+                    "Add to the attendee list",
+                    connection_id=GOOGLE,
+                    spreadsheet="",
+                    tab="",
+                    values=[
+                        {"key": "Ticket", "value": "EV-{{ run.id[4:] }}"},
+                        {"key": "Registered", "value": "{{ now | datetime_ist }}"},
+                        {"key": "Name", "value": "{{ trigger.body.name }}"},
+                        {"key": "Email", "value": "{{ trigger.body.email }}"},
+                        {"key": "Phone", "value": "{{ trigger.body.phone | phone_in }}"},
+                        {"key": "Status", "value": "Confirmed"},
+                    ],
+                ),  # fmt: skip
+                _n(
+                    "confirm_mail",
+                    "action.email",
+                    "Send the confirmation",
+                    to="{{ trigger.body.email }}",
+                    reply_to=OWNER,
+                    subject="You're registered for {{ trigger.body.event }} (EV-{{ run.id[4:] }})",
+                    body="Hi {{ trigger.body.name }},\n\nYou're in! {{ trigger.body.event }} is on "
+                    "{{ trigger.body.event_date | datetime_ist }}. Your ticket code is EV-{{ run.id[4:] }}.\n\n"
+                    "We'll remind you the day before.",
+                ),  # fmt: skip
+                _n(
+                    "until_day_before",
+                    "logic.delay",
+                    "Wait until the day before",
+                    mode="until",
+                    until="{{ trigger.body.event_date | add_days(-1) }} 10:00",
+                ),  # fmt: skip
+                _n(
+                    "still_on_1",
+                    "sheets.find_row",
+                    "Still coming?",
+                    connection_id=GOOGLE,
+                    spreadsheet="",
+                    tab="",
+                    match_column="Email",
+                    match_value="{{ trigger.body.email }}",
+                ),  # fmt: skip
+                _n(
+                    "not_cancelled_1",
+                    "logic.filter",
+                    "Not cancelled",
+                    rules=[{"left": "{{ steps.still_on_1.row.Status }}", "operator": "equals", "right": "Confirmed"}],
+                    stop_reason="Registration was cancelled",
+                ),  # fmt: skip
+                _n(
+                    "remind_day",
+                    "action.email",
+                    "Remind them the day before",
+                    to="{{ trigger.body.email }}",
+                    subject="Tomorrow: {{ trigger.body.event }}",
+                    body="Hi {{ trigger.body.name }},\n\nSee you tomorrow at {{ trigger.body.event }}, "
+                    "{{ trigger.body.event_date | datetime_ist }}. Your ticket code is EV-{{ run.id[4:] }}.",
+                ),  # fmt: skip
+                _n(
+                    "until_2h",
+                    "logic.delay",
+                    "Wait until 2 hours before",
+                    mode="until",
+                    until="{{ trigger.body.event_date | add_hours(-2) }}",
+                ),  # fmt: skip
+                _n(
+                    "still_on_2",
+                    "sheets.find_row",
+                    "Still coming? (again)",
+                    connection_id=GOOGLE,
+                    spreadsheet="",
+                    tab="",
+                    match_column="Email",
+                    match_value="{{ trigger.body.email }}",
+                ),  # fmt: skip
+                _n(
+                    "not_cancelled_2",
+                    "logic.filter",
+                    "Not cancelled (again)",
+                    rules=[{"left": "{{ steps.still_on_2.row.Status }}", "operator": "equals", "right": "Confirmed"}],
+                    stop_reason="Registration was cancelled",
+                ),  # fmt: skip
+                _n(
+                    "remind_2h",
+                    "action.email",
+                    "Remind them 2 hours before",
+                    to="{{ trigger.body.email }}",
+                    subject="Starting soon: {{ trigger.body.event }}",
+                    body="Hi {{ trigger.body.name }},\n\n{{ trigger.body.event }} starts in about 2 hours. "
+                    "Show ticket code EV-{{ run.id[4:] }} at the entrance.",
+                ),  # fmt: skip
+                _n(
+                    "waitlist_row",
+                    "sheets.add_row",
+                    "Add to the waitlist",
+                    connection_id=GOOGLE,
+                    spreadsheet="",
+                    tab="",
+                    values=[
+                        {"key": "Ticket", "value": "WL-{{ run.id[4:] }}"},
+                        {"key": "Registered", "value": "{{ now | datetime_ist }}"},
+                        {"key": "Name", "value": "{{ trigger.body.name }}"},
+                        {"key": "Email", "value": "{{ trigger.body.email }}"},
+                        {"key": "Phone", "value": "{{ trigger.body.phone | phone_in }}"},
+                        {"key": "Status", "value": "Waitlist"},
+                    ],
+                ),  # fmt: skip
+                _n(
+                    "waitlist_mail",
+                    "action.email",
+                    "Tell them they're on the waitlist",
+                    to="{{ trigger.body.email }}",
+                    reply_to=OWNER,
+                    subject="You're on the waitlist for {{ trigger.body.event }}",
+                    body="Hi {{ trigger.body.name }},\n\n{{ trigger.body.event }} is full right now, so you're on "
+                    "the waitlist. We'll email you if a seat opens up.",
+                ),  # fmt: skip
+            ],
+            "edges": [
+                _e("registered", "already"),
+                _e("already", "attendees", "not_found"),
+                _e("attendees", "has_seat"),
+                _e("has_seat", "confirm_row", "true"),
+                _e("confirm_row", "confirm_mail"),
+                _e("confirm_mail", "until_day_before"),
+                _e("until_day_before", "still_on_1"),
+                _e("still_on_1", "not_cancelled_1", "found"),
+                _e("not_cancelled_1", "remind_day"),
+                _e("remind_day", "until_2h"),
+                _e("until_2h", "still_on_2"),
+                _e("still_on_2", "not_cancelled_2", "found"),
+                _e("not_cancelled_2", "remind_2h"),
+                _e("has_seat", "waitlist_row", "false"),
+                _e("waitlist_row", "waitlist_mail"),
             ],  # fmt: skip
         },
     },

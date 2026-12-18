@@ -1,0 +1,38 @@
+/* ---- Phase 3: canvas (React Flow) ---- */
+.canvasWrap{position:relative;height:min(68vh,720px);min-height:460px;border:1px solid var(--line);border-radius:14px;background:var(--base);overflow:hidden}
+.canvasWrap .react-flow{--xy-background-color:var(--base);--xy-background-pattern-color:color-mix(in srgb,var(--muted) 35%,transparent);--xy-edge-stroke:color-mix(in srgb,var(--muted) 70%,transparent);--xy-edge-stroke-selected:var(--accent);--xy-connectionline-stroke:var(--accent);--xy-controls-button-background-color:var(--surface);--xy-controls-button-background-color-hover:var(--elevated);--xy-controls-button-color:var(--cream);--xy-controls-button-border-color:var(--line);--xy-edge-label-background-color:var(--elevated);--xy-edge-label-color:var(--muted)}
+.canvasWrap .react-flow__background{width:100%;height:100%}
+/* The app sizes every svg icon at 18px; React Flow's edge layers must keep their natural size (they overflow visibly). */
+.canvasWrap .react-flow__edges svg,.canvasWrap .react-flow__connectionline{width:auto;height:auto}
+.canvasWrap .react-flow__controls{box-shadow:none;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.canvasWrap .react-flow__controls-button svg{width:12px;height:12px}
+.canvasWrap .react-flow__edge-textbg{fill:var(--elevated)}.canvasWrap .react-flow__edge-text{fill:var(--muted);font-size:10px;font-weight:600}
+.canvasWrap .react-flow__edge-path{stroke-width:1.5}
+.canvasWrap .react-flow__edge.selected .react-flow__edge-path{stroke:var(--accent);stroke-width:2}
+.canvasWrap .react-flow__edge.ran .react-flow__edge-path{stroke:var(--success);stroke-width:2}
+.canvasWrap .react-flow__node{cursor:pointer}
+.canvasNode{position:relative;display:flex;align-items:center;gap:10px;min-height:58px;padding:10px 12px;border:1px solid var(--line);border-left:3px solid var(--node,var(--accent));border-radius:12px;background:var(--surface);color:var(--cream);box-shadow:0 6px 18px #0002;transition:border-color .15s,box-shadow .15s,opacity .2s}
+.canvasNode .canvasText{min-width:0;flex:1}.canvasNode b,.canvasNode small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.canvasNode b{font-size:13px}.canvasNode small{font-size:11px;color:var(--muted)}
+.canvasNode.selected{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 28%,transparent)}
+.canvasNode.hasIssue{border-color:var(--warning)}.canvasNode .issueIcon{flex:none;color:var(--warning);width:16px;height:16px}
+.canvasHandle.react-flow__handle{width:12px;height:12px;border:2px solid var(--surface);background:var(--muted)}
+.canvasHandle.react-flow__handle:hover,.canvasHandle.react-flow__handle.connectingfrom{background:var(--accent)}
+.handleLabel{position:absolute;top:calc(100% + 6px);transform:translateX(-50%);padding:1px 6px;border-radius:99px;background:var(--elevated);color:var(--muted);font-size:9.5px;font-weight:600;white-space:nowrap;pointer-events:none}
+.canvasAdd{position:absolute;top:calc(100% + 24px);transform:translateX(-50%);display:grid;place-items:center;width:20px;height:20px;padding:0;border:1px dashed var(--line);border-radius:99px;background:var(--surface);color:var(--muted);opacity:0}
+.canvasNode:hover .canvasAdd,.canvasNode.selected .canvasAdd,.canvasAdd:focus-visible{opacity:1}.canvasAdd:hover{color:var(--accent);border-color:var(--accent)}.canvasAdd svg{width:12px;height:12px}
+.canvasNode .statusDot{flex:none;width:9px;height:9px;border-radius:99px;background:var(--muted)}
+.canvasNode.st-succeeded{border-color:color-mix(in srgb,var(--success) 70%,transparent)}.statusDot.succeeded{background:var(--success)}
+.canvasNode.st-failed{border-color:var(--error);box-shadow:0 0 0 3px color-mix(in srgb,var(--error) 22%,transparent)}.statusDot.failed{background:var(--error)}
+.canvasNode.st-unknown{border-color:var(--warning)}.statusDot.unknown{background:var(--warning)}
+.canvasNode.st-running,.canvasNode.st-retrying,.canvasNode.st-waiting{border-color:var(--info)}.statusDot.running,.statusDot.retrying,.statusDot.waiting{background:var(--info);animation:fpPulse 1.2s ease-in-out infinite}
+.canvasNode.dimmed{opacity:.45}
+@keyframes fpPulse{50%{opacity:.35}}
+.canvasHelp{font-size:12px;margin-top:-4px}
+.runCanvas .canvasWrap{height:340px;min-height:300px}
+@media (prefers-reduced-motion:reduce){.statusDot{animation:none!important}}
+.runCanvas{margin-bottom:14px}
+/* The settings hint under a step's fields reads as a sentence, not a row of columns. */
+.configPanel .hint{display:block}
+.canvasWrap .react-flow__attribution{background:transparent;font-size:9px}.canvasWrap .react-flow__attribution a{color:var(--muted)}
+/* A bigger invisible target around each dot makes it easy to grab with a mouse or finger. */
+.canvasHandle.react-flow__handle::after{content:"";position:absolute;inset:-9px;border-radius:99px}

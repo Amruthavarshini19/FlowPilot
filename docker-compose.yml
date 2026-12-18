@@ -88,6 +88,8 @@ services:
       VITE_USE_POLLING: "true"
       # Keep pnpm's package cache inside the node_modules volume, not in your project folder.
       npm_config_store_dir: /app/node_modules/.pnpm-store
+    # Installs any newly added packages (and updates pnpm-lock.yaml) before starting Vite.
+    command: sh -c "pnpm install --no-frozen-lockfile && pnpm dev --host 0.0.0.0 --port 5173"
     ports: ["5173:5173"]
     volumes:
       - ./frontend:/app

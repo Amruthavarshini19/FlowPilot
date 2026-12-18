@@ -10,7 +10,6 @@ import {
   MoreHorizontal,
   Pause,
   Play,
-  Plus,
   Radio,
   Rocket,
   Trash2,
@@ -21,7 +20,8 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Badge, Button } from "@/components/ui";
 import { FormError } from "@/components/forms";
 import { Field, visible } from "@/components/fields";
-import { HANDLE_LABEL, NodeIcon, WorkflowStatusBadge, ago, until } from "@/components/run";
+import { FlowCanvas, edgeId, freezePositions } from "@/components/canvas";
+import { NodeIcon, WorkflowStatusBadge, ago, until } from "@/components/run";
 import { api, type Definition, type FlowNode, type NodeTypeInfo, type RunSummary, type WorkflowDetail } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { useNodeTypes, useWorkflow, useWs } from "@/lib/queries";
@@ -61,25 +61,22 @@ export function removeNode(def: Definition, id: string, type?: NodeTypeInfo): De
   return { nodes: def.nodes.filter((n) => n.id !== id), edges: [...rest, ...rejoin] };
 }
 
-type Row = { node: FlowNode; via?: string; depth: number; parent?: string };
-
-export function layout(def: Definition): { rows: Row[]; orphans: FlowNode[] } {
-  const byId = Object.fromEntries(def.nodes.map((n) => [n.id, n]));
-  const trigger = def.nodes.find((n) => n.type.startsWith("trigger."));
-  const rows: Row[] = [];
-  const seen = new Set<string>();
-  const walk = (id: string, depth: number, via?: string, parent?: string) => {
-    if (!byId[id]) return;
-    if (seen.has(id)) {
-      rows.push({ node: { ...byId[id], name: `↳ continues at “${byId[id].name}”` }, via, depth, parent: "__ref" });
-      return;
-    }
-    seen.add(id);
-    rows.push({ node: byId[id], via, depth, parent });
-    def.edges.filter((e) => e.source === id).forEach((e) => walk(e.target, depth + (e.handle === "next" ? 0 : 1), e.handle === "next" ? undefined : e.handle, id));
+/** On a canvas the user has arranged, put a new step just under the one it follows and push lower boxes down. */
+export function placeNewStep(def: Definition, sourceId: string, newId: string): Definition {
+  const placed = def.nodes.filter((n) => n.id !== newId);
+  const src = def.nodes.find((n) => n.id === sourceId)?.position;
+  if (!src || !placed.every((n) => n.position)) return def; // automatic layout handles it
+  const gap = 140;
+  return {
+    ...def,
+    nodes: def.nodes.map((n) =>
+      n.id === newId
+        ? { ...n, position: { x: src.x, y: src.y + gap } }
+        : n.position && n.position.y > src.y
+          ? { ...n, position: { ...n.position, y: n.position.y + gap } }
+          : n,
+    ),
   };
-  if (trigger) walk(trigger.id, 0);
-  return { rows, orphans: def.nodes.filter((n) => !seen.has(n.id)) };
 }
 
 // ---- Small pieces -------------------------------------------------------------------------
@@ -267,7 +264,6 @@ export function WorkflowEditor() {
   if (wf.isError || !wf.data) return <div className="emptyState"><h3>Workflow not found</h3><Button onClick={() => navigate("/workflows")}>Back to workflows</Button></div>; // prettier-ignore
 
   const w = wf.data;
-  const { rows, orphans } = layout(def);
   const node = def.nodes.find((n) => n.id === selected) ?? null;
   const nt = node ? types[node.type] : undefined;
   const isTrigger = !!node?.type.startsWith("trigger.");
@@ -289,6 +285,20 @@ export function WorkflowEditor() {
 
   const setNode = (patch: Partial<FlowNode>) => update({ ...def, nodes: def.nodes.map((n) => (n.id === node!.id ? { ...n, ...patch } : n)) });
   const setConfig = (k: string, v: unknown) => setNode({ config: { ...node!.config, [k]: v } });
+  const canvasEdit = {
+    onChange: update,
+    onAdd: (source: string, handle: string) => setAdding({ source, handle }),
+    onDelete: (nodeIds: string[], edgeIds: string[]) => {
+      let next = freezePositions(def);
+      for (const id of nodeIds) {
+        const n = next.nodes.find((x) => x.id === id);
+        if (n && !n.type.startsWith("trigger.")) next = removeNode(next, id, types[n.type]);
+      }
+      next = { ...next, edges: next.edges.filter((e) => !edgeIds.includes(edgeId(e))) };
+      update(next);
+      if (selected && nodeIds.includes(selected)) setSelected(triggerNode?.id ?? null);
+    },
+  };
   const changeTrigger = (type: string) => {
     const t = types[type];
     update({ ...def, nodes: def.nodes.map((n) => (n.id === triggerNode!.id ? { ...n, type, name: t.label, config: structuredClone(t.defaults) } : n)) });
@@ -393,52 +403,19 @@ export function WorkflowEditor() {
               </ul>
             </div>
           )}
-          <div className="flowList">
-            {rows.map((row, idx) => {
-              const t = types[row.node.type];
-              const isRef = row.parent === "__ref";
-              const handles = isRef ? [] : (t?.handles ?? []);
-              const hasNext = (h: string) => def.edges.some((e) => e.source === row.node.id && e.handle === h);
-              return (
-                <div key={`${row.node.id}-${idx}`} className="flowRow" style={{ marginLeft: row.depth * 32 }}>
-                  {row.via && <span className="branchLabel">{HANDLE_LABEL[row.via] ?? row.via}</span>}
-                  <button className={`stepNode cat-${t?.category ?? "action"} ${selected === row.node.id && !isRef ? "selected" : ""} ${issuesFor(row.node.id).length ? "hasIssue" : ""} ${isRef ? "ref" : ""}`}
-                    onClick={() => !isRef && setSelected(row.node.id)}> {/* prettier-ignore */}
-                    <span className="nodeIcon">
-                      <NodeIcon icon={t?.icon ?? ""} />
-                    </span>
-                    <span>
-                      <b>{row.node.name}</b>
-                      <small>{t?.label ?? row.node.type}</small>
-                    </span>
-                    {issuesFor(row.node.id).length > 0 && <AlertTriangle className="issueIcon" />}
-                  </button>
-                  {canEdit &&
-                    handles.map((h) => (
-                      <button key={h} className="addStep" onClick={() => setAdding({ source: row.node.id, handle: h })}>
-                        <Plus /> {handles.length > 1 ? `Add to “${HANDLE_LABEL[h] ?? h}”` : hasNext(h) ? "Insert step" : "Add step"}
-                      </button>
-                    ))}
-                </div>
-              );
-            })}
-            {orphans.length > 0 && (
-              <div className="orphans">
-                <b>Not connected</b>
-                {orphans.map((n) => (
-                  <button key={n.id} className={`stepNode ${selected === n.id ? "selected" : ""}`} onClick={() => setSelected(n.id)}>
-                    <span className="nodeIcon">
-                      <NodeIcon icon={types[n.type]?.icon ?? ""} />
-                    </span>
-                    <span>
-                      <b>{n.name}</b>
-                      <small>Delete it, or add it again from an earlier step</small>
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          <FlowCanvas
+            def={def}
+            types={types}
+            selected={selected}
+            onSelect={setSelected}
+            issuesFor={(id) => issuesFor(id).length}
+            edit={canEdit ? canvasEdit : undefined}
+            className="editorCanvas"
+          />
+          <p className="canvasHelp">
+            Drag boxes to arrange them. Drag from a box’s bottom dot to another box to connect them, or click <b>+</b> to add a step.
+            Select a box or arrow and press Delete to remove it.
+          </p>
           <details className="versions">
             <summary>
               <History /> Version history ({w.versions.length})
@@ -550,7 +527,7 @@ export function WorkflowEditor() {
           onClose={() => setAdding(null)}
           onPick={(t) => {
             const res = insertAfter(def, adding.source, adding.handle, t);
-            update(res.def);
+            update(placeNewStep(res.def, adding.source, res.id));
             setSelected(res.id);
             setAdding(null);
           }}
