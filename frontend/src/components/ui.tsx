@@ -46,15 +46,14 @@ export function Logo({ compact = false }: { compact?: boolean }) {
 export function Button({
   children,
   variant = "primary",
-  onClick,
   className,
-}: {
-  children: React.ReactNode;
+  type = "button",
+  ...rest
+}: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "className"> & {
   variant?: "primary" | "secondary" | "ghost" | "danger";
-  onClick?: () => void;
   className?: string;
 }) {
-  return <button className={cx("button", variant, className)} onClick={onClick}>{children}</button>;
+  return <button type={type} className={cx("button", variant, className)} {...rest}>{children}</button>;
 }
 
 export function Badge({ children, tone = "neutral" }: { children: React.ReactNode; tone?: string }) {
@@ -77,5 +76,14 @@ export function MiniWorkflow({ large = false }: { large?: boolean }) {
       <div className="flowLine lineB"><i /></div>
       <div className="flowNode nodeC"><IconTile tone="amber"><BrandLogo name="WhatsApp" /></IconTile><span><b>Send message</b><small>WhatsApp</small></span></div>
     </div>
+  );
+}
+
+/** Marks screens that still show placeholder numbers until real runs and data exist. */
+export function SampleBadge() {
+  return (
+    <span className="sampleBadge" title="These numbers are placeholders until your workflows run">
+      Sample data
+    </span>
   );
 }

@@ -34,6 +34,13 @@ First start takes a few minutes. Then open:
 Code changes reload automatically in both the web app and the API. Stop with `Ctrl+C`; `docker compose down -v`
 also wipes the database.
 
+## Try the sign-up flow
+
+1. Open http://localhost:5173 and click **Start for free**.
+2. The 6-digit verification code arrives in the test inbox at http://localhost:8025 (no real email is sent).
+3. Finish onboarding; your workspace, team and settings are now real.
+   Pages that still show placeholder numbers carry a **Sample data** label until the engine (Phase 2–3) feeds them.
+
 ## Tests
 
 ```bash
@@ -57,7 +64,7 @@ docker compose exec api alembic upgrade head
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 0 | Foundation: monorepo, Docker stack, FastAPI/Celery skeleton, frontend routing | Done |
-| 1 | Accounts & workspaces: signup, email verification, login, onboarding | Planned |
+| 1 | Accounts & workspaces: signup, email verification, login, onboarding | Done |
 | 2 | Workflow engine: graph validation, Celery execution, retries, run records | Planned |
 | 3 | Canvas & live runs: React Flow builder, versions, webhooks, schedules, live run view | Planned |
 | 4 | Teams & security: invites, roles, encrypted connections, audit log, alerts | Planned |

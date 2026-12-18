@@ -1,6 +1,30 @@
-import { Activity, Bell, ChevronDown, CreditCard, Grid2X2, Home, LayoutTemplate, Link2, Menu, Moon, MoreHorizontal, Plus, Search, Settings, Sun, Users, Workflow } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  Activity,
+  Bell,
+  Check,
+  ChevronDown,
+  CreditCard,
+  Grid2X2,
+  Home,
+  LayoutTemplate,
+  Link2,
+  LogOut,
+  Menu,
+  Moon,
+  MoreHorizontal,
+  Plus,
+  Search,
+  Settings,
+  Sun,
+  Users,
+  Workflow,
+} from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { type Screen } from "@/lib/screens";
 import { Logo, Button } from "@/components/ui";
+import { initials, planLabel, roleLabel } from "@/lib/format";
+import { useLogout, useMe, useWorkspace } from "@/lib/session";
 
 export const navItems: Array<[Screen, string, React.ReactNode]> = [
   ["dashboard","Dashboard",<Home />], ["workflows","Workflows",<Workflow />], ["templates","Templates",<LayoutTemplate />],
@@ -8,6 +32,104 @@ export const navItems: Array<[Screen, string, React.ReactNode]> = [
   ["billing","Usage & Billing",<CreditCard />], ["settings","Settings",<Settings />], ["design","Design system",<Grid2X2 />],
 ];
 
+/** Closes a popover when clicking outside it or pressing Escape. */
+function useDismiss(open: boolean, close: () => void) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && close();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open, close]);
+  return ref;
+}
+
+function WorkspaceSwitcher() {
+  const navigate = useNavigate();
+  const { workspace, workspaces, switchTo } = useWorkspace();
+  const [open, setOpen] = useState(false);
+  const ref = useDismiss(open, () => setOpen(false));
+  if (!workspace) return null;
+  return (
+    <div className="menuAnchor" ref={ref}>
+      <button className="workspace" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open}>
+        <span>{initials(workspace.name)}</span>
+        <div>
+          <b>{workspace.name}</b>
+          <small>{planLabel[workspace.plan]} workspace</small>
+        </div>
+        <ChevronDown />
+      </button>
+      {open && (
+        <div className="menu" role="menu">
+          <small className="menuLabel">Workspaces</small>
+          {workspaces.map((w) => (
+            <button
+              key={w.id}
+              role="menuitem"
+              onClick={() => {
+                switchTo(w.id);
+                setOpen(false);
+                navigate("/dashboard");
+              }}
+            >
+              <span className="menuAvatar">{initials(w.name)}</span>
+              <span className="menuText">
+                {w.name}
+                <small>{roleLabel[w.role]}</small>
+              </span>
+              {w.id === workspace.id && <Check />}
+            </button>
+          ))}
+          <hr />
+          <button role="menuitem" onClick={() => navigate("/onboarding")}>
+            <Plus /> New workspace
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function UserMenu() {
+  const navigate = useNavigate();
+  const { data: me } = useMe();
+  const { workspace } = useWorkspace();
+  const logout = useLogout();
+  const [open, setOpen] = useState(false);
+  const ref = useDismiss(open, () => setOpen(false));
+  if (!me) return null;
+  return (
+    <div className="menuAnchor up" ref={ref}>
+      <button className="sideUser" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open}>
+        <span>{initials(me.user.name)}</span>
+        <div>
+          <b>{me.user.name}</b>
+          <small>{workspace ? `Workspace ${roleLabel[workspace.role].toLowerCase()}` : me.user.email}</small>
+        </div>
+        <MoreHorizontal />
+      </button>
+      {open && (
+        <div className="menu" role="menu">
+          <small className="menuLabel">{me.user.email}</small>
+          <button role="menuitem" onClick={() => navigate("/settings")}>
+            <Settings /> Profile & settings
+          </button>
+          <button role="menuitem" onClick={() => logout.mutate()} disabled={logout.isPending}>
+            <LogOut /> Log out
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function AppShell({ screen, go, light, toggleTheme, children }: { screen: Screen; go:(s:Screen)=>void; light:boolean; toggleTheme:()=>void; children:React.ReactNode }) {
-  return <div className="appShell"><aside><div className="sideTop"><Logo /><Button variant="ghost"><Menu /></Button></div><button className="workspace"><span>MT</span><div><b>Madras Threads</b><small>Pro workspace</small></div><ChevronDown /></button><nav>{navItems.map(([s,n,i])=><button className={screen===s?"active":""} onClick={()=>go(s)} key={s}>{i}<span>{n}</span>{n==="Runs"&&<b className="count">3</b>}</button>)}</nav><div className="sideUser"><span>PR</span><div><b>Priya Raman</b><small>Workspace admin</small></div><MoreHorizontal /></div></aside><div className="appMain"><header className="topbar"><div className="search"><Search /><input placeholder="Search workflows, runs, people..." /><kbd>⌘ K</kbd></div><Button onClick={()=>go("builder")}><Plus /> Create workflow</Button><Button variant="ghost"><Bell /><i className="unread" /></Button><Button variant="ghost" onClick={toggleTheme}>{light?<Moon />:<Sun />}</Button><span className="avatar">PR</span></header><main>{children}</main></div></div>;
+  const { data: me } = useMe();
+  return <div className="appShell"><aside><div className="sideTop"><Logo /><Button variant="ghost" aria-label="Collapse menu"><Menu /></Button></div><WorkspaceSwitcher /><nav>{navItems.map(([s,n,i])=><button className={screen===s?"active":""} onClick={()=>go(s)} key={s}>{i}<span>{n}</span></button>)}</nav><UserMenu /></aside><div className="appMain"><header className="topbar"><div className="search"><Search /><input placeholder="Search workflows, runs, people..." /><kbd>⌘ K</kbd></div><Button onClick={()=>go("builder")}><Plus /> Create workflow</Button><Button variant="ghost" aria-label="Notifications"><Bell /></Button><Button variant="ghost" onClick={toggleTheme} aria-label="Toggle theme">{light?<Moon />:<Sun />}</Button><span className="avatar">{me ? initials(me.user.name) : ""}</span></header><main>{children}</main></div></div>;
 }

@@ -18,3 +18,17 @@ Run everything with `docker compose up --build` (see README).
 - Styling: global CSS lives in `frontend/src/index.css` (design tokens as CSS variables, dark and light via
   `data-theme`). Put global element styles inside `@layer base` so Tailwind utilities still apply.
 - Frontend strings: use double quotes for strings that contain apostrophes.
+
+## Auth and tenancy (Phase 1)
+
+- Login uses two httpOnly cookies: `fp_access` (15-minute JWT, path `/api`) and `fp_refresh` (rotating opaque token,
+  path `/api/v1/auth`, only its hash is stored). Reusing an old refresh token revokes that login everywhere; a reuse
+  within 30 s is treated as two tabs racing (`refresh_race`).
+- Workspace routes take `workspace_id` in the path and use the `Viewer` / `Editor` / `Admin` dependencies from
+  `app/api/deps.py`. Non-members get 404, never 403.
+- Record meaningful changes with `app.services.audit.record(...)` in the same transaction.
+- Emails go through the `email.send` Celery task; tests read `app.services.email.outbox`.
+- Product spec: `FlowPilot_Detailed_User_Research.pdf` (use cases UC-01..UC-35, behaviour rules in section 5,
+  entities in section 8). Use India formats (IST, DD MMM YYYY, lakh grouping, paise for money).
+- Frontend: `useMe()` / `useWorkspace()` from `src/lib/session.tsx`; `Guard` in `App.tsx` routes users by account
+  state. Mark any screen that still shows placeholder data with `<SampleBadge />`.

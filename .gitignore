@@ -29,3 +29,6 @@ logs/
 .cache/
 .claude-replay.*
 .tmp-*
+
+# Local Redis snapshots
+dump.rdb

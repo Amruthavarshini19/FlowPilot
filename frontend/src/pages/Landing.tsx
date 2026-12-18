@@ -2,9 +2,12 @@ import { useEffect } from "react";
 import { Activity, ArrowRight, Check, FileText, IndianRupee, Moon, Play, ReceiptIndianRupee, RefreshCcw, Sparkles, Sun, Users, WandSparkles, Workflow, X } from "lucide-react";
 import { cx } from "@/lib/cx";
 import { type Screen } from "@/lib/screens";
+import { useMe } from "@/lib/session";
 import { BrandLogo, Logo, Button, Badge, IconTile, integrations, MiniWorkflow } from "@/components/ui";
 
 export function Landing({ go, light, toggleTheme }: { go: (s: Screen) => void; light: boolean; toggleTheme: () => void }) {
+  const { data: me } = useMe();
+  const signedIn = !!me?.user.email_verified && me.workspaces.length > 0;
   useEffect(() => {
     const targets = document.querySelectorAll(
       ".landing .splitSection, .landing .sectionTitle, .landing .featureCard, .landing .useGrid article, .landing .integrationSection > div, .landing .priceCard, .landing .cta",
@@ -31,8 +34,8 @@ export function Landing({ go, light, toggleTheme }: { go: (s: Screen) => void; l
         <div className="navLinks"><a href="#features">Features</a><a href="#usecases">Use cases</a><a href="#integrations">Integrations</a><a href="#pricing">Pricing</a></div>
         <div className="navActions">
           <Button variant="ghost" onClick={toggleTheme}>{light ? <Moon /> : <Sun />}</Button>
-          <Button variant="ghost" onClick={() => go("login")}>Log in</Button>
-          <Button onClick={() => go("signup")}>Start for free <ArrowRight /></Button>
+          {signedIn ? <Button onClick={() => go("dashboard")}>Open app <ArrowRight /></Button> : <><Button variant="ghost" onClick={() => go("login")}>Log in</Button>
+          <Button onClick={() => go("signup")}>Start for free <ArrowRight /></Button></>}
         </div>
       </nav>
 
@@ -42,21 +45,21 @@ export function Landing({ go, light, toggleTheme }: { go: (s: Screen) => void; l
         <div className="eyebrows"><Badge>Made in India</Badge><Badge>UPI & GST ready</Badge></div>
         <h1>Automate your work with<br /><em>intelligent workflows</em></h1>
         <p>Build automations by dragging boxes or simply typing what you want. FlowPilot runs them reliably, retries failures, and explains what went wrong.</p>
-        <div className="heroActions"><Button onClick={() => go("signup")}>Get started <ArrowRight /></Button><Button variant="secondary" onClick={() => go("builder")}><Play /> View demo</Button></div>
+        <div className="heroActions"><Button onClick={() => go("signup")}>Get started <ArrowRight /></Button><a className="button secondary" href="#features"><Play /> See how it works</a></div>
         <div className="heroPreview">
-          <div className="previewBar"><span><i className="dot red" /><i className="dot yellow" /><i className="dot green" /></span><Badge tone="success"><Check /> All systems operational</Badge></div>
+          <div className="previewBar"><span><i className="dot red" /><i className="dot yellow" /><i className="dot green" /></span><Badge tone="success"><Check /> Every step logged</Badge></div>
           <MiniWorkflow large />
         </div>
       </section>
 
       <section className="trusted">
-        <p>TRUSTED BY 2,000+ INDIAN TEAMS</p>
-        <div className="marqueeTrack">{[0,1].map(group => <div className="marquee" key={group}>{["Madras Threads", "Spice Route Foods", "Nilgiri Labs", "Bharat Kart", "Tamarind Studio", "Coromandel Pay"].map((n, i) => <span key={`${group}-${n}`}><i>{["M", "S", "N", "B", "T", "C"][i]}</i>{n}</span>)}</div>)}</div>
+        <p>BUILT FOR THE WAY INDIAN TEAMS WORK</p>
+        <div className="marqueeTrack">{[0,1].map(group => <div className="marquee" key={group}>{["Shops & sellers", "Finance teams", "Support desks", "HR & recruiters", "Student clubs", "Developers", "Agencies"].map((n) => <span key={`${group}-${n}`}><i>{n[0]}</i>{n}</span>)}</div>)}</div>
       </section>
 
       <section className="splitSection">
         <div><label>WHY FLOWPILOT</label><h2>Building reliable automation<br /><em>people can trust</em></h2><p>Your business should never depend on a black box. Every run is traceable, every failure is visible, and every fix is within reach.</p><Button onClick={() => go("signup")}>Get started <ArrowRight /></Button></div>
-        <div className="stats">{[["50,000+", "workflows run daily"], ["99.9%", "runs completed successfully"], ["< 2 sec", "average trigger time"]].map(([a,b]) => <div key={a}><strong>{a}</strong><span>{b}</span></div>)}</div>
+        <div className="stats">{[["Every step", "logged with what it received and returned"], ["3 retries", "with growing waits, never a duplicate message"], ["IST · ₹", "Indian time, dates and lakh formatting by default"]].map(([a,b]) => <div key={a}><strong>{a}</strong><span>{b}</span></div>)}</div>
       </section>
 
       <section id="features" className="section">
