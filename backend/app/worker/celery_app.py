@@ -24,6 +24,7 @@ celery_app.conf.update(
     timezone="Asia/Kolkata",
     enable_utc=True,
     broker_connection_retry_on_startup=True,
-    # Schedules for "every Monday at 9 AM" style triggers are added in Phase 3.
-    beat_schedule={},
+    # The sweeper wakes delays and retries, recovers lost runs and fires scheduled workflows.
+    beat_schedule={"engine-sweep": {"task": "engine.sweep", "schedule": 5.0}},
+    task_routes={"engine.sweep": {"queue": "celery"}},
 )

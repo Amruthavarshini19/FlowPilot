@@ -1,14 +1,235 @@
-import { Activity, AlertTriangle, ArrowRight, Clock3, GitBranch, History, Mail, MessageCircle, ShieldCheck, Sparkles, Workflow } from "lucide-react";
-import { type Screen } from "@/lib/screens";
+import { useState } from "react";
+import { Activity, AlertTriangle, ArrowRight, History, LayoutTemplate, ShieldCheck, Sparkles, Workflow } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
+import { Badge, Button, IconTile } from "@/components/ui";
+import { RunStatusBadge, TRIGGER_LABEL, ago, duration } from "@/components/run";
+import { api, type Stats, type Workspace } from "@/lib/api";
+import { firstName, formatDateTime, formatNumber, greeting } from "@/lib/format";
+import { useStats, useTemplates, useWs } from "@/lib/queries";
 import { useMe } from "@/lib/session";
-import { firstName, formatDateTime, greeting } from "@/lib/format";
-import { Button, Badge, IconTile , SampleBadge } from "@/components/ui";
 
-export function Stat({ label, value, change, icon }: { label:string; value:string; change:string; icon:React.ReactNode }) {
-  return <article className="statCard"><div><span>{label}</span><IconTile>{icon}</IconTile></div><strong>{value}</strong><small>{change}</small></article>;
+function change(now: number, before: number, unit = "%"): string {
+  if (!before) return now ? "New this period" : "No runs yet";
+  const diff = unit === "%" ? ((now - before) / before) * 100 : now - before;
+  const arrow = diff > 0 ? "↑" : diff < 0 ? "↓" : "→";
+  return `${arrow} ${Math.abs(Math.round(diff * 10) / 10)}${unit === "%" ? "%" : " pts"} vs previous period`;
 }
 
-export function Dashboard({ go }: { go:(s:Screen)=>void }) {
+function Chart({ series }: { series: Stats["series"] }) {
+  const W = 680;
+  const H = 190;
+  const max = Math.max(4, ...series.map((d) => d.runs));
+  const step = series.length > 1 ? W / (series.length - 1) : W;
+  const pts = series.map((d, i) => [i * step, H - (d.runs / max) * (H - 12)] as const);
+  const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  const ticks = [max, Math.round((max * 2) / 3), Math.round(max / 3), 0];
+  const labelEvery = Math.ceil(series.length / 8);
+  return (
+    <div className="chart">
+      <div className="yLabels">
+        {ticks.map((t, i) => (
+          <span key={i}>{formatNumber(t)}</span>
+        ))}
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label="Runs per day">
+        <defs>
+          <linearGradient id="area" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="var(--accent)" stopOpacity=".35" />
+            <stop offset="100%" stopColor="var(--accent)" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <path className="area" d={`${line} L${W},${H} L0,${H}Z`} />
+        <path className="line" d={line} />
+        {pts.map(([x, y], i) => (
+          <circle key={i} cx={x} cy={y} r={3} className={series[i].failed ? "dotFailed" : "dotOk"}>
+            <title>{`${series[i].label}: ${series[i].runs} runs, ${series[i].failed} failed`}</title>
+          </circle>
+        ))}
+      </svg>
+      <div className="xLabels">
+        {series.map((d, i) => (
+          <span key={d.date}>{i % labelEvery === 0 || i === series.length - 1 ? d.label : ""}</span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function GettingStarted({ goals }: { goals: string[] }) {
+  const navigate = useNavigate();
+  const templates = useTemplates();
+  const suggested = (templates.data ?? []).filter((t) => !goals.length || t.goals.some((g) => goals.includes(g))).slice(0, 3);
+  return (
+    <article className="panel gettingStarted">
+      <div className="panelHead">
+        <div>
+          <h3>Start with a template</h3>
+          <p>Picked for what you said you want to automate. Each one runs for real once you publish it.</p>
+        </div>
+        <Button variant="ghost" onClick={() => navigate("/templates")}>
+          All templates <ArrowRight />
+        </Button>
+      </div>
+      <div className="suggestGrid">
+        {suggested.map((t) => (
+          <button key={t.key} className="suggestCard" onClick={() => navigate(`/templates?open=${t.key}`)}>
+            <IconTile>
+              <LayoutTemplate />
+            </IconTile>
+            <b>{t.name}</b>
+            <small>{t.description}</small>
+            <span className="metaTag">{t.apps.join(" · ")}</span>
+          </button>
+        ))}
+      </div>
+    </article>
+  );
+}
+
+function Stat({ label, value, note, icon, tone }: { label: string; value: string; note: string; icon: React.ReactNode; tone?: string }) {
+  return (
+    <article className="statCard">
+      <div>
+        <span>{label}</span>
+        <IconTile>{icon}</IconTile>
+      </div>
+      <strong>{value}</strong>
+      <small className={tone}>{note}</small>
+    </article>
+  );
+}
+
+export function Dashboard() {
+  const navigate = useNavigate();
   const { data: me } = useMe();
-  return <><div className="pageHeading"><div><Badge>{formatDateTime(new Date()).toUpperCase()}</Badge><h1>{greeting()}, {firstName(me?.user.name ?? "")}</h1><p>Here’s how your automations are performing today. <SampleBadge /></p></div><Button variant="secondary"><History /> Last 7 days</Button></div><div className="statGrid"><Stat label="Runs this week" value="4,230" change="↑ 12.4% from last week" icon={<Activity />}/><Stat label="Success rate" value="98.7%" change="↑ 0.8% healthier" icon={<ShieldCheck />}/><Stat label="Needs attention" value="3" change="2 new since yesterday" icon={<AlertTriangle />}/><Stat label="Time saved" value="184h" change="About 23 work days" icon={<Clock3 />}/></div><div className="dashboardGrid"><article className="panel chartPanel"><div className="panelHead"><div><h3>Runs over time</h3><p>Last 7 days · all workflows</p></div><Badge tone="success"><span className="pulse" /> Live</Badge></div><div className="chart"><div className="yLabels"><span>1,000</span><span>750</span><span>500</span><span>250</span></div><svg viewBox="0 0 680 190" preserveAspectRatio="none"><defs><linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--accent)" stopOpacity=".35"/><stop offset="100%" stopColor="var(--accent)" stopOpacity="0"/></linearGradient></defs><path className="area" d="M0,150 C80,140 90,95 170,110 S250,140 340,70 S450,90 510,45 S620,75 680,25 L680,190 L0,190Z"/><path className="line" d="M0,150 C80,140 90,95 170,110 S250,140 340,70 S450,90 510,45 S620,75 680,25"/></svg><div className="xLabels"><span>06 Dec</span><span>07 Dec</span><span>08 Dec</span><span>09 Dec</span><span>10 Dec</span><span>11 Dec</span><span>12 Dec</span></div></div></article><article className="panel attention"><div className="panelHead"><div><h3>Needs attention</h3><p>Runs that need a decision</p></div><Badge tone="error">3</Badge></div>{[["GST invoice email","Email address rejected","2 min ago"],["Sync Razorpay payouts","Unknown outcome","18 min ago"],["VIP order follow-up","WhatsApp token expired","1 hr ago"]].map(([a,b,c],i)=><button key={a} onClick={()=>go("run")}><span className={i===1?"unknown":"errorDot"}><AlertTriangle /></span><div><b>{a}</b><small>{b} · {c}</small></div><Sparkles /><em>Explain</em></button>)}<Button variant="ghost" onClick={()=>go("runs")}>View all failed runs <ArrowRight /></Button></article></div><article className="panel recent"><div className="panelHead"><div><h3>Recent runs</h3><p>Live activity across your workspace</p></div><Button variant="ghost" onClick={()=>go("runs")}>View all <ArrowRight /></Button></div><table><thead><tr><th>Workflow</th><th>Run ID</th><th>Status</th><th>Duration</th><th>Started</th></tr></thead><tbody>{[["WhatsApp order confirmation","run_9F42K","Success","1.8s","3:43 PM IST"],["GST invoice email","run_9F41Z","Failed","4.2s","3:40 PM IST"],["Lead routing","run_9F40Q","Retrying","12.8s","3:38 PM IST"]].map((r,i)=><tr key={r[1]} onClick={()=>i===1&&go("run")}><td><IconTile>{i===0?<MessageCircle />:i===1?<Mail />:<GitBranch />}</IconTile><b>{r[0]}</b></td><td><code>{r[1]}</code></td><td><Badge tone={i===0?"success":i===1?"error":"warning"}>{r[2]}</Badge></td><td>{r[3]}</td><td>{r[4]}</td></tr>)}</tbody></table><div className="usage"><span>Monthly usage</span><div><i /></div><b>4,230 / 10,000 runs</b></div></article></>;
+  const { base } = useWs();
+  const [days, setDays] = useState<7 | 30>(7);
+  const stats = useStats(days);
+  const ws = useQuery({ queryKey: ["workspace", base], queryFn: () => api<Workspace>(base), enabled: !!base });
+  const s = stats.data;
+
+  return (
+    <>
+      <div className="pageHeading">
+        <div>
+          <Badge>{formatDateTime(new Date()).toUpperCase()}</Badge>
+          <h1>
+            {greeting()}, {firstName(me?.user.name ?? "")}
+          </h1>
+          <p>Here's how your automations are doing.</p>
+        </div>
+        <Button variant="secondary" onClick={() => setDays(days === 7 ? 30 : 7)}>
+          <History /> Last {days} days
+        </Button>
+      </div>
+
+      {s && s.total_workflows === 0 && <GettingStarted goals={ws.data?.goals ?? []} />}
+
+      <div className="statGrid">
+        <Stat label={`Runs, last ${days} days`} value={s ? formatNumber(s.runs.total) : "–"} note={s ? change(s.runs.total, s.previous.total) : ""} icon={<Activity />} />
+        <Stat
+          label="Success rate"
+          value={s?.runs.success_rate != null ? `${s.runs.success_rate}%` : "–"}
+          note={s?.runs.success_rate != null && s.previous.success_rate != null ? change(s.runs.success_rate, s.previous.success_rate, "pts") : `${s?.runs.succeeded ?? 0} succeeded, ${s?.runs.failed ?? 0} failed`}
+          icon={<ShieldCheck />}
+        />
+        <Stat label="Needs attention" value={s ? String(s.needs_attention) : "–"} note={s?.needs_attention ? "Replay or dismiss them" : "All clear"} icon={<AlertTriangle />} tone={s?.needs_attention ? "bad" : ""} />
+        <Stat label="Live workflows" value={s ? String(s.active_workflows) : "–"} note={s ? `${s.total_workflows} in total` : ""} icon={<Workflow />} />
+      </div>
+
+      <div className="dashboardGrid">
+        <article className="panel chartPanel">
+          <div className="panelHead">
+            <div>
+              <h3>Runs over time</h3>
+              <p>Last {days} days · live runs only · IST dates</p>
+            </div>
+            <Badge tone="success">
+              <span className="pulse" /> Live
+            </Badge>
+          </div>
+          {s ? <Chart series={s.series} /> : <p className="emptyNote">Loading…</p>}
+        </article>
+        <article className="panel attention">
+          <div className="panelHead">
+            <div>
+              <h3>Needs attention</h3>
+              <p>Runs that need a decision</p>
+            </div>
+            <Badge tone={s?.needs_attention ? "error" : "success"}>{s?.needs_attention ?? 0}</Badge>
+          </div>
+          {s?.attention.length === 0 && <p className="emptyNote">Nothing needs attention. Failed runs show up here right away.</p>}
+          {s?.attention.map((r) => (
+            <button key={r.id} onClick={() => navigate(`/runs/${r.short_id}`)}>
+              <span className={r.status === "unknown" ? "unknown" : "errorDot"}>
+                <AlertTriangle />
+              </span>
+              <div>
+                <b>{r.workflow_name}</b>
+                <small>
+                  {r.attention_reason} · {ago(r.created_at)}
+                </small>
+              </div>
+              <Sparkles />
+              <em>Open</em>
+            </button>
+          ))}
+          <Button variant="ghost" onClick={() => navigate("/runs?tab=attention")}>
+            View all <ArrowRight />
+          </Button>
+        </article>
+      </div>
+
+      <article className="panel recent">
+        <div className="panelHead">
+          <div>
+            <h3>Recent runs</h3>
+            <p>Live and test activity in this workspace</p>
+          </div>
+          <Button variant="ghost" onClick={() => navigate("/runs")}>
+            View all <ArrowRight />
+          </Button>
+        </div>
+        {s?.recent.length === 0 ? (
+          <p className="emptyNote">No runs yet. Publish a workflow or press Test run to see the first one here.</p>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>Workflow</th>
+                <th>Run</th>
+                <th>Status</th>
+                <th>Trigger</th>
+                <th>Duration</th>
+                <th>Started</th>
+              </tr>
+            </thead>
+            <tbody>
+              {s?.recent.map((r) => (
+                <tr key={r.id} onClick={() => navigate(`/runs/${r.short_id}`)}>
+                  <td>
+                    <IconTile>
+                      <Workflow />
+                    </IconTile>
+                    <b>{r.workflow_name}</b>
+                  </td>
+                  <td>
+                    <code>{r.short_id}</code>
+                    {r.is_test && <span className="testTag">TEST</span>}
+                  </td>
+                  <td>
+                    <RunStatusBadge status={r.status} />
+                  </td>
+                  <td>{TRIGGER_LABEL[r.trigger_type] ?? r.trigger_type}</td>
+                  <td>{duration(r.duration_ms)}</td>
+                  <td>{ago(r.created_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </article>
+    </>
+  );
 }

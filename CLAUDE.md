@@ -32,3 +32,17 @@ Run everything with `docker compose up --build` (see README).
   entities in section 8). Use India formats (IST, DD MMM YYYY, lakh grouping, paise for money).
 - Frontend: `useMe()` / `useWorkspace()` from `src/lib/session.tsx`; `Guard` in `App.tsx` routes users by account
   state. Mark any screen that still shows placeholder data with `<SampleBadge />`.
+
+## Workflow engine (Phase 2)
+
+- Blocks live in `backend/app/engine/nodes.py` (+ `sheets.py`). Each declares a Pydantic `Config`, UI `fields`,
+  `handles`, `side_effect`, and `execute()`. Raise `retryable(...)`, `permanent(...)` or `unknown(...)` from
+  `app/engine/errors.py`; never retry something that might have happened already (use `unknown`).
+- `app/engine/executor.py` runs a run step by step, committing after each step. Side-effect steps commit a
+  `dispatching` attempt before acting, so a crash becomes “Unknown outcome”, never a duplicate.
+- Waits and retries are stored in the DB (`runs.next_wake_at`); `app/engine/sweeper.py` (Celery beat, every 5 s)
+  wakes them, recovers lost runs, fires schedules (slot time is the idempotency key) and checks connections.
+- Templates use Jinja (sandboxed; `obj.items` reads the field, not the method). India filters: `inr`, `inr_paise`,
+  `lakh`, `date_ist`, `datetime_ist`, `phone_in`.
+- Tests use real local HTTP servers (`tests/engine_helpers.py`: `fake_api`, `fake_google`) and a movable clock
+  (`frozen`). Run the sweeper with `tick()`.

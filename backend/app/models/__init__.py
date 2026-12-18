@@ -13,8 +13,33 @@ from app.models.account import (
     User,
     Workspace,
 )
+from app.models.connection import Connection, ConnectionStatus
+from app.models.workflow import (
+    TERMINAL_RUN_STATUSES,
+    AttemptStatus,
+    Run,
+    RunStatus,
+    StepAttempt,
+    StepRun,
+    StepStatus,
+    Workflow,
+    WorkflowStatus,
+    WorkflowVersion,
+)
 
 __all__ = [
+    "Connection",
+    "ConnectionStatus",
+    "TERMINAL_RUN_STATUSES",
+    "AttemptStatus",
+    "Run",
+    "RunStatus",
+    "StepAttempt",
+    "StepRun",
+    "StepStatus",
+    "Workflow",
+    "WorkflowStatus",
+    "WorkflowVersion",
     "AuditLog",
     "Base",
     "Membership",

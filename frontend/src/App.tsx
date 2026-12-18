@@ -1,6 +1,5 @@
-import { useState } from "react";
-import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { screenPaths, templateDraftPath, type Screen } from "@/lib/screens";
+import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
+import { screenPaths, type Screen } from "@/lib/screens";
 import { useMe } from "@/lib/session";
 import { useTheme } from "@/lib/theme";
 import { Logo } from "@/components/ui";
@@ -13,13 +12,16 @@ import { ForgotPassword, ResetPassword } from "@/pages/auth/PasswordReset";
 import { nextPathFor } from "@/pages/auth/routing";
 import { AppShell } from "@/layout/AppShell";
 import { Dashboard } from "@/pages/Dashboard";
-import { TemplateStudio } from "@/pages/Templates";
-import { Builder } from "@/pages/Builder";
+import { Templates } from "@/pages/Templates";
+import { Workflows } from "@/pages/Workflows";
+import { WorkflowEditor } from "@/pages/WorkflowEditor";
 import { Runs } from "@/pages/Runs";
 import { RunDetail } from "@/pages/RunDetail";
+import { Connections } from "@/pages/Connections";
 import { SimplePage } from "@/pages/SimplePage";
 import { Team } from "@/pages/Team";
 import { Settings } from "@/pages/Settings";
+import { useLocation } from "react-router-dom";
 
 function FullPageLoader() {
   return (
@@ -38,8 +40,7 @@ type Gate = "guest" | "unverified" | "verified" | "app";
 function Guard({ need, children }: { need: Gate; children: React.ReactNode }) {
   const { data: me, isLoading, isError } = useMe();
   const location = useLocation();
-  if (isLoading) return <FullPageLoader />;
-  if (isError) return <FullPageLoader />; // network down: keep the loader; the query retries.
+  if (isLoading || isError) return <FullPageLoader />; // on a network error the query retries
 
   if (need === "guest") return me ? <Navigate to={nextPathFor(me)} replace /> : <>{children}</>;
   if (!me) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
@@ -51,13 +52,10 @@ function Guard({ need, children }: { need: Gate; children: React.ReactNode }) {
 
 export default function App() {
   const navigate = useNavigate();
-  const { pathname } = useLocation();
   const { light, toggleTheme } = useTheme();
-  const [templateIndex, setTemplateIndex] = useState(0);
 
   const go = (s: Screen) => {
-    // "Use template" from the Templates page opens that template as an editable draft.
-    navigate(s === "builder" && pathname === screenPaths.templates ? templateDraftPath : screenPaths[s]);
+    navigate(screenPaths[s]);
     window.scrollTo(0, 0);
   };
 
@@ -68,7 +66,6 @@ export default function App() {
       </AppShell>
     </Guard>
   );
-  const simple = (screen: Screen) => shell(screen, <SimplePage screen={screen} go={go} />);
 
   return (
     <Routes>
@@ -80,24 +77,17 @@ export default function App() {
       <Route path={screenPaths.verify} element={<Guard need="unverified"><Verify /></Guard>} />
       <Route path={screenPaths.onboarding} element={<Guard need="verified"><Onboarding /></Guard>} />
 
-      <Route path={screenPaths.dashboard} element={shell("dashboard", <Dashboard go={go} />)} />
-      <Route path={screenPaths.workflows} element={simple("workflows")} />
-      <Route path={screenPaths.builder} element={shell("builder", <Builder go={go} />)} />
-      <Route
-        path={screenPaths.templates}
-        element={shell("templates", <TemplateStudio key="templates" go={go} draft={false} index={templateIndex} setIndex={setTemplateIndex} />)}
-      />
-      <Route
-        path={templateDraftPath}
-        element={shell("templates", <TemplateStudio key="draft" go={go} draft index={templateIndex} setIndex={setTemplateIndex} />)}
-      />
-      <Route path={screenPaths.runs} element={shell("runs", <Runs go={go} />)} />
-      <Route path="/runs/:runId" element={shell("run", <RunDetail go={go} />)} />
-      <Route path={screenPaths.connections} element={simple("connections")} />
-      <Route path={screenPaths.team} element={shell("team", <Team />)} />
-      <Route path={screenPaths.billing} element={simple("billing")} />
-      <Route path={screenPaths.settings} element={shell("settings", <Settings />)} />
-      <Route path={screenPaths.design} element={simple("design")} />
+      <Route path="/dashboard" element={shell("dashboard", <Dashboard />)} />
+      <Route path="/workflows" element={shell("workflows", <Workflows />)} />
+      <Route path="/workflows/:workflowId" element={shell("workflows", <WorkflowEditor />)} />
+      <Route path="/templates" element={shell("templates", <Templates />)} />
+      <Route path="/runs" element={shell("runs", <Runs />)} />
+      <Route path="/runs/:runId" element={shell("runs", <RunDetail />)} />
+      <Route path="/connections" element={shell("connections", <Connections />)} />
+      <Route path="/team" element={shell("team", <Team />)} />
+      <Route path="/billing" element={shell("billing", <SimplePage screen="billing" go={go} />)} />
+      <Route path="/settings" element={shell("settings", <Settings />)} />
+      <Route path="/design" element={shell("design", <SimplePage screen="design" go={go} />)} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

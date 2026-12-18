@@ -7,6 +7,8 @@ os.environ["DATABASE_URL"] = os.environ.get(
     "TEST_DATABASE_URL", "postgresql+psycopg://flowpilot:flowpilot@localhost:5432/flowpilot_test"
 )
 os.environ["REDIS_URL"] = os.environ.get("TEST_REDIS_URL", "redis://localhost:6379/15")
+# Tests run a real HTTP server on 127.0.0.1 for the HTTP block to call.
+os.environ["HTTP_ALLOW_PRIVATE_HOSTS"] = "true"
 
 import re  # noqa: E402
 
@@ -22,6 +24,8 @@ from app.main import create_app  # noqa: E402
 from app.models import Base  # noqa: E402
 from app.services import email  # noqa: E402
 from app.worker.celery_app import celery_app  # noqa: E402
+
+pytest_plugins = ["tests.engine_helpers"]
 
 PASSWORD = "correct horse battery"
 

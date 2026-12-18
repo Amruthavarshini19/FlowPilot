@@ -22,6 +22,8 @@ class OutgoingEmail:
     subject: str
     text: str
     html: str | None = None
+    cc: str | None = None
+    reply_to: str | None = None
 
 
 outbox: list[OutgoingEmail] = []
@@ -38,6 +40,10 @@ def deliver(msg: OutgoingEmail) -> None:
     name, addr = parseaddr(settings.mail_from)
     em["From"] = formataddr((name, addr))
     em["To"] = msg.to
+    if msg.cc:
+        em["Cc"] = msg.cc
+    if msg.reply_to:
+        em["Reply-To"] = msg.reply_to
     em["Subject"] = msg.subject
     em.set_content(msg.text)
     if msg.html:

@@ -1,16 +1,220 @@
 import { useState } from "react";
-import { ArrowRight, Check, Lightbulb, RefreshCcw, Sparkles, WandSparkles, X } from "lucide-react";
-import { cx } from "@/lib/cx";
-import { type Screen } from "@/lib/screens";
-import { Button, Badge, IconTile , SampleBadge } from "@/components/ui";
+import { AlertTriangle, ArrowRight, Ban, Check, ChevronDown, RefreshCcw, Sparkles, Workflow } from "lucide-react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { Badge, Button, IconTile } from "@/components/ui";
+import { FormError } from "@/components/forms";
+import { HANDLE_LABEL, Json, RunStatusBadge, StatusIcon, TRIGGER_LABEL, ago, duration, until } from "@/components/run";
+import { api, TERMINAL, type RunDetail as Run, type RunSummary, type StepRecord } from "@/lib/api";
+import { formatDateTime } from "@/lib/format";
+import { useRun, useWs } from "@/lib/queries";
 
-export function RunDetail({ go }: { go:(s:Screen)=>void }) {
-  const [fixed,setFixed]=useState(false);
-  return <><div className="runHeader"><Button variant="ghost" onClick={()=>go("runs")}><ArrowRight className="back"/> Runs</Button><div><h1>GST invoice email</h1><code>run_9F41Z</code> <SampleBadge /></div><Badge tone={fixed?"success":"error"}>{fixed?<><Check/> Success</>:<><X/> Failed</>}</Badge><span>4.2s · 12 Dec 2026, 3:40 PM IST</span><Button variant="secondary" onClick={()=>setFixed(true)}><RefreshCcw/> Retry run</Button></div><div className="runDetail"><section className="runTimeline"><div className="liveLine"><Badge tone="success"><span className="pulse"/> Live updates</Badge><span>All events shown in IST</span></div>{[["Razorpay payment received","Trigger","320ms"],["Fetch order details","HTTP request","840ms"],["Create GST invoice","Document","1.2s"],["Send invoice email","Gmail","1.8s"]].map(([a,b,c],i)=><div className={cx("step",i===3&&!fixed&&"failed")} key={a}><span className="stepDot">{i===3&&!fixed?<X/>:<Check/>}</span><div><b>{a}</b><span>{b}</span></div><small>{c}</small>{i===3&&!fixed&&<div className="stepError"><code>EMAIL_ADDRESS_REJECTED</code><p>Recipient address “kavya@nilgirilabs,com” is invalid.</p></div>}</div>)}</section><section className="runInspector">{!fixed?<div className="aiExplain"><div><IconTile><Sparkles/></IconTile><span><b>Why did this fail?</b><small>Plain-language explanation from FlowPilot AI</small></span></div><h3>The customer’s email address contains a typo.</h3><p>The address uses a comma before “com”, so Gmail rejected it before sending. No email was delivered and it is safe to retry.</p><div className="suggestion"><Lightbulb/><div><b>Suggested fix</b><span>Replace <code>nilgirilabs,com</code> with <code>nilgirilabs.com</code></span></div></div><div><Button variant="secondary">View source data</Button><Button onClick={()=>setFixed(true)}><WandSparkles/> Apply fix & retry</Button></div></div>:<div className="successState"><IconTile tone="green"><Check/></IconTile><h2>Run completed successfully</h2><p>The email address was corrected and the GST invoice was delivered at 3:46 PM IST.</p><Button onClick={()=>go("dashboard")}>Back to dashboard</Button></div>}<article className="panel logPanel"><div className="tabs"><button className="active">Input</button><button>Output</button><button>Logs</button></div><pre>{`{
-  "customer": "Kavya Nair",
-  "invoice": "INV-2026-1842",
-  "amount": "₹8,450.00",
-  "gst": "18%",
-  "email": "kavya@nilgirilabs${fixed?".":","}com"
-}`}</pre></article></section></div></>;
+const KIND_HELP = {
+  retryable: "Temporary problem. FlowPilot retries these automatically.",
+  permanent: "Won't fix itself by retrying. Change the data or the step, then replay.",
+  unknown: "This step may or may not have done its work. Check the other system before replaying.",
+};
+
+function StepCard({ step, open, onToggle }: { step: StepRecord; open: boolean; onToggle: () => void }) {
+  const [tab, setTab] = useState<"output" | "input" | "attempts">(step.error ? "attempts" : "output");
+  const failed = ["failed", "unknown"].includes(step.status);
+  return (
+    <div className={`step ${step.status} ${open ? "open" : ""}`}>
+      <button className="stepHead" onClick={onToggle} aria-expanded={open}>
+        <span className="stepDot">
+          <StatusIcon status={step.status} />
+        </span>
+        <div>
+          <b>
+            {step.name}
+            {step.item_index !== null && <span className="itemTag">item {step.item_index + 1}</span>}
+          </b>
+          <span>
+            {step.status === "retrying" && step.next_attempt_at
+              ? `Retrying in ${until(step.next_attempt_at)} (attempt ${step.attempts.length + 1})`
+              : step.status === "waiting" && step.next_attempt_at
+                ? `Waiting until ${formatDateTime(step.next_attempt_at)}`
+                : step.handle && step.handle !== "next"
+                  ? `Went down “${HANDLE_LABEL[step.handle] ?? step.handle}”`
+                  : step.attempts.length > 1
+                    ? `${step.attempts.length} attempts`
+                    : step.node_type.replace(/^\w+\./, "").replace(/_/g, " ")}
+          </span>
+        </div>
+        <small>{duration(step.duration_ms)}</small>
+        <ChevronDown className="chev" />
+      </button>
+      {failed && step.error && (
+        <div className="stepError">
+          <code>{step.error.code}</code>
+          <p>{step.error.message}</p>
+          <small>{KIND_HELP[step.error.kind]}</small>
+        </div>
+      )}
+      {open && (
+        <div className="stepBody">
+          <div className="tabs small">
+            {(["output", "input", "attempts"] as const).map((t) => (
+              <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>
+                {t === "output" ? "Output" : t === "input" ? "Settings used" : `Attempts (${step.attempts.length})`}
+              </button>
+            ))}
+          </div>
+          {tab === "output" && <Json value={step.output} />}
+          {tab === "input" && <Json value={step.input} />}
+          {tab === "attempts" && (
+            <ol className="attemptList">
+              {step.attempts.length === 0 && <li>No attempts recorded (this step completes without sending anything).</li>}
+              {step.attempts.map((a) => (
+                <li key={a.number} className={a.status}>
+                  <b>Attempt {a.number}</b> · {a.status} · {formatDateTime(a.started_at)}
+                  {a.error && <p>{a.error.message}</p>}
+                  {a.wait_seconds ? <small>Waited {duration(a.wait_seconds * 1000)} before the next attempt</small> : null}
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function RunDetail() {
+  const { runId } = useParams();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const { base, canEdit } = useWs();
+  const run = useRun(runId);
+  const [openSteps, setOpen] = useState<Set<string>>(new Set());
+
+  const action = useMutation({
+    mutationFn: (what: "replay" | "cancel" | "dismiss") => api<RunSummary | Run>(`${base}/runs/${runId}/${what}`, { method: "POST" }),
+    onSuccess: (data, what) => {
+      qc.invalidateQueries({ queryKey: ["run-counts"] });
+      qc.invalidateQueries({ queryKey: ["runs"] });
+      if (what === "replay") navigate(`/runs/${data.short_id}`);
+      else qc.setQueryData(["run", base, runId], data);
+    },
+  });
+
+  if (run.isLoading) return <p className="emptyNote">Loading run…</p>;
+  if (run.isError || !run.data)
+    return (
+      <div className="emptyState">
+        <h3>Run not found</h3>
+        <p>It may belong to another workspace, or the link is wrong.</p>
+        <Button onClick={() => navigate("/runs")}>Back to runs</Button>
+      </div>
+    );
+
+  const r = run.data;
+  const finished = TERMINAL.includes(r.status);
+  const toggle = (id: string) => {
+    const next = new Set(openSteps);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    setOpen(next);
+  };
+
+  return (
+    <>
+      <div className="runHeader">
+        <Button variant="ghost" onClick={() => navigate("/runs")}>
+          <ArrowRight className="back" /> Runs
+        </Button>
+        <div>
+          <h1>
+            <Link to={`/workflows/${r.workflow_id}`}>{r.workflow_name}</Link>
+          </h1>
+          <code>{r.short_id}</code>
+          {r.is_test && <span className="testTag">TEST</span>}
+          {r.version && <span className="metaTag">v{r.version}</span>}
+          {r.replay_of && (
+            <span className="metaTag">
+              replay of <Link to={`/runs/${r.replay_of}`}>{r.replay_of}</Link>
+            </span>
+          )}
+        </div>
+        <RunStatusBadge status={r.status} />
+        <span>
+          {TRIGGER_LABEL[r.trigger_type] ?? r.trigger_type} · {duration(r.duration_ms)} · {formatDateTime(r.created_at)}
+        </span>
+        {canEdit && !finished && (
+          <Button variant="secondary" onClick={() => action.mutate("cancel")} disabled={action.isPending}>
+            <Ban /> Cancel
+          </Button>
+        )}
+        {canEdit && finished && (
+          <Button variant="secondary" onClick={() => action.mutate("replay")} disabled={action.isPending}>
+            <RefreshCcw /> Replay
+          </Button>
+        )}
+      </div>
+      <FormError error={action.error} />
+
+      {r.needs_attention && (
+        <div className="attentionBanner">
+          <AlertTriangle />
+          <div>
+            <b>{r.status === "unknown" ? "Check before replaying" : "Needs attention"}</b>
+            <p>{r.attention_reason}</p>
+          </div>
+          {canEdit && (
+            <div className="bannerActions">
+              <Button variant="ghost" onClick={() => action.mutate("dismiss")}>
+                <Check /> Mark handled
+              </Button>
+              <Button onClick={() => action.mutate("replay")}>
+                <RefreshCcw /> Replay with same input
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="runDetail">
+        <section className="runTimeline">
+          <div className="liveLine">
+            {!finished ? (
+              <Badge tone="success">
+                <span className="pulse" /> Updating live
+              </Badge>
+            ) : (
+              <Badge>Finished {ago(r.finished_at)}</Badge>
+            )}
+            <span>All times in IST</span>
+          </div>
+          {r.steps.map((s) => (
+            <StepCard key={s.id} step={s} open={openSteps.has(s.id)} onToggle={() => toggle(s.id)} />
+          ))}
+          {r.status === "queued" && <p className="emptyNote">Waiting for a worker to pick this run up…</p>}
+        </section>
+        <section className="runInspector">
+          <div className="aiExplain muted">
+            <div>
+              <IconTile>
+                <Sparkles />
+              </IconTile>
+              <span>
+                <b>Why did this fail?</b>
+                <small>Plain-language explanations from FlowPilot AI arrive in Phase 5.</small>
+              </span>
+              <span className="soon">Soon</span>
+            </div>
+          </div>
+          <article className="panel logPanel">
+            <div className="panelHead padded">
+              <div>
+                <h3>Trigger data</h3>
+                <p>Exactly what started this run. Replays use the same data.</p>
+              </div>
+              <Workflow />
+            </div>
+            <Json value={r.input} />
+          </article>
+        </section>
+      </div>
+    </>
+  );
 }

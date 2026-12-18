@@ -41,6 +41,19 @@ also wipes the database.
 3. Finish onboarding; your workspace, team and settings are now real.
    Pages that still show placeholder numbers carry a **Sample data** label until the engine (Phase 2–3) feeds them.
 
+## Try a workflow (Phase 2)
+
+1. **Templates** → *Enquiry alert* → **Use this template** → **Publish**.
+2. Copy the webhook URL from the trigger step and send it a real request, e.g. in PowerShell:
+   ```powershell
+   Invoke-RestMethod -Method Post -ContentType 'application/json' -Uri '<webhook URL>' `
+     -Body '{"name":"Kavya","email":"you@gmail.com","phone":"98765 43210","message":"Urgent: 40 kurtas"}'
+   ```
+3. Watch it on **Runs**: every step, its input and output, retries and errors. Emails arrive for real.
+
+Google Sheets: **Connections → Connect Google**, then use a Sheets template. Needs `GOOGLE_CLIENT_ID` and
+`GOOGLE_CLIENT_SECRET` in `.env` (see `.env.example`).
+
 ## Tests
 
 ```bash
@@ -65,7 +78,7 @@ docker compose exec api alembic upgrade head
 | --- | --- | --- |
 | 0 | Foundation: monorepo, Docker stack, FastAPI/Celery skeleton, frontend routing | Done |
 | 1 | Accounts & workspaces: signup, email verification, login, onboarding | Done |
-| 2 | Workflow engine: graph validation, Celery execution, retries, run records | Planned |
+| 2 | Workflow engine, webhooks, schedules, retries, runs UI, Google Sheets | Done |
 | 3 | Canvas & live runs: React Flow builder, versions, webhooks, schedules, live run view | Planned |
 | 4 | Teams & security: invites, roles, encrypted connections, audit log, alerts | Planned |
 | 5 | AI: describe-to-build, AI classify step, "Why did this fail?" | Planned |

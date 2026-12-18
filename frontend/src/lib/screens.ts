@@ -26,9 +26,9 @@ export const screenPaths: Record<Screen, string> = {
   dashboard: "/dashboard",
   workflows: "/workflows",
   templates: "/templates",
-  builder: "/workflows/builder",
+  builder: "/workflows?new=1",
   runs: "/runs",
-  run: "/runs/run_9F41Z",
+  run: "/runs",
   connections: "/connections",
   team: "/team",
   billing: "/billing",
@@ -36,5 +36,3 @@ export const screenPaths: Record<Screen, string> = {
   design: "/design",
 };
 
-/** Path the "Use template" flow opens: the template configured as a draft. */
-export const templateDraftPath = "/templates/configure";

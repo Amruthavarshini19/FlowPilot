@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
 
     # Signs login tokens. Must be overridden outside development.
-    secret_key: SecretStr = SecretStr("dev-only-change-me")
+    secret_key: SecretStr = SecretStr("dev-only-insecure-secret-change-me-before-deploying")
     # Encrypts stored connection credentials (Phase 4).
     encryption_key: SecretStr | None = None
 
@@ -34,6 +34,17 @@ class Settings(BaseSettings):
     smtp_password: SecretStr | None = None
     smtp_use_tls: bool = False
     mail_from: str = "FlowPilot <no-reply@flowpilot.local>"
+
+    # Public address of this API, used in webhook URLs shown to users.
+    public_url: str = "http://localhost:5173"
+    # Let HTTP steps call private/local network addresses (off in production to prevent SSRF).
+    http_allow_private_hosts: bool = False
+
+    google_client_id: str | None = None
+    google_client_secret: SecretStr | None = None
+    # Overridable so tests can point at a local fake; never change in normal use.
+    google_token_url: str = "https://oauth2.googleapis.com/token"
+    google_sheets_api: str = "https://sheets.googleapis.com/v4"
 
     groq_api_key: SecretStr | None = None
     groq_model: str = "llama-3.3-70b-versatile"
@@ -46,6 +57,9 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     settings = Settings()
-    if settings.is_production and settings.secret_key.get_secret_value() == "dev-only-change-me":
+    if (
+        settings.is_production
+        and settings.secret_key.get_secret_value() == "dev-only-insecure-secret-change-me-before-deploying"
+    ):
         raise RuntimeError("SECRET_KEY must be set in production")
     return settings

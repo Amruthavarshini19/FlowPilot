@@ -25,6 +25,7 @@ import { type Screen } from "@/lib/screens";
 import { Logo, Button } from "@/components/ui";
 import { initials, planLabel, roleLabel } from "@/lib/format";
 import { useLogout, useMe, useWorkspace } from "@/lib/session";
+import { useRunCounts } from "@/lib/queries";
 
 export const navItems: Array<[Screen, string, React.ReactNode]> = [
   ["dashboard","Dashboard",<Home />], ["workflows","Workflows",<Workflow />], ["templates","Templates",<LayoutTemplate />],
@@ -131,5 +132,7 @@ function UserMenu() {
 
 export function AppShell({ screen, go, light, toggleTheme, children }: { screen: Screen; go:(s:Screen)=>void; light:boolean; toggleTheme:()=>void; children:React.ReactNode }) {
   const { data: me } = useMe();
-  return <div className="appShell"><aside><div className="sideTop"><Logo /><Button variant="ghost" aria-label="Collapse menu"><Menu /></Button></div><WorkspaceSwitcher /><nav>{navItems.map(([s,n,i])=><button className={screen===s?"active":""} onClick={()=>go(s)} key={s}>{i}<span>{n}</span></button>)}</nav><UserMenu /></aside><div className="appMain"><header className="topbar"><div className="search"><Search /><input placeholder="Search workflows, runs, people..." /><kbd>⌘ K</kbd></div><Button onClick={()=>go("builder")}><Plus /> Create workflow</Button><Button variant="ghost" aria-label="Notifications"><Bell /></Button><Button variant="ghost" onClick={toggleTheme} aria-label="Toggle theme">{light?<Moon />:<Sun />}</Button><span className="avatar">{me ? initials(me.user.name) : ""}</span></header><main>{children}</main></div></div>;
+  const counts = useRunCounts();
+  const attention = counts.data?.needs_attention ?? 0;
+  return <div className="appShell"><aside><div className="sideTop"><Logo /><Button variant="ghost" aria-label="Collapse menu"><Menu /></Button></div><WorkspaceSwitcher /><nav>{navItems.map(([s,n,i])=><button className={screen===s?"active":""} onClick={()=>go(s)} key={s}>{i}<span>{n}</span>{s==="runs"&&attention>0&&<b className="count" title={`${attention} need attention`}>{attention}</b>}</button>)}</nav><UserMenu /></aside><div className="appMain"><header className="topbar"><div className="search"><Search /><input placeholder="Search workflows, runs, people..." /><kbd>⌘ K</kbd></div><Button onClick={()=>go("builder")}><Plus /> Create workflow</Button><Button variant="ghost" aria-label="Notifications"><Bell /></Button><Button variant="ghost" onClick={toggleTheme} aria-label="Toggle theme">{light?<Moon />:<Sun />}</Button><span className="avatar">{me ? initials(me.user.name) : ""}</span></header><main>{children}</main></div></div>;
 }

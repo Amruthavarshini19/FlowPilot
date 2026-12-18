@@ -115,3 +115,158 @@ export type Member = {
 };
 
 export type Health = { status: "ok" | "degraded"; version: string; checks: Record<string, "ok" | "error"> };
+
+// ---- Workflows and runs (backend/app/api/v1/workflows.py, runs.py) -------------------------
+
+export type RunStatus =
+  | "queued" | "running" | "waiting" | "retrying" | "succeeded" | "failed" | "unknown" | "cancelled" | "timed_out";
+export type StepStatus = "running" | "waiting" | "retrying" | "succeeded" | "failed" | "skipped" | "unknown" | "cancelled";
+export type WorkflowStatus = "draft" | "active" | "paused";
+
+export type FieldKind =
+  | "text" | "textarea" | "number" | "select" | "multiselect" | "toggle" | "time" | "json" | "keyvalue" | "rules" | "connection";
+
+export type FieldSpec = {
+  key: string;
+  label: string;
+  kind: FieldKind;
+  help?: string;
+  placeholder?: string;
+  required?: boolean;
+  template?: boolean;
+  options?: Array<{ value: string | number; label: string }>;
+  operators?: Array<{ value: string; label: string }>;
+  show_if?: Record<string, string | string[]>;
+  min?: number;
+  max?: number;
+  rows?: number;
+  provider?: string;
+  key_label?: string;
+};
+
+export type NodeTypeInfo = {
+  type: string;
+  label: string;
+  category: "trigger" | "action" | "logic" | "data";
+  description: string;
+  icon: string;
+  handles: string[];
+  fields: FieldSpec[];
+  defaults: Record<string, unknown>;
+};
+
+export type FlowNode = { id: string; type: string; name: string; config: Record<string, unknown>; position?: { x: number; y: number } | null };
+export type FlowEdge = { source: string; target: string; handle: string };
+export type Definition = { nodes: FlowNode[]; edges: FlowEdge[] };
+export type Issue = { message: string; node_id: string | null };
+
+export type WorkflowSummary = {
+  id: string;
+  name: string;
+  description: string | null;
+  status: WorkflowStatus;
+  trigger_type: string | null;
+  template_key: string | null;
+  active_version: number | null;
+  next_run_at: string | null;
+  last_run_at: string | null;
+  created_at: string;
+  updated_at: string;
+  runs_7d?: number;
+  success_rate_7d?: number | null;
+  attention?: number;
+};
+
+export type WorkflowDetail = WorkflowSummary & {
+  draft_definition: Definition;
+  has_unpublished_changes: boolean;
+  issues: Issue[];
+  webhook_url: string;
+  listening: boolean;
+  listen_until: string | null;
+  sample_input: { body?: unknown } | null;
+  versions: Array<{ number: number; note: string | null; created_at: string; active: boolean }>;
+};
+
+export type Template = {
+  key: string;
+  name: string;
+  category: string;
+  use_case: string;
+  description: string;
+  apps: string[];
+  goals: string[];
+  needs?: string[];
+  sample_input: unknown;
+  definition: Definition;
+};
+
+export type StepError = { code: string; message: string; kind: "retryable" | "permanent" | "unknown"; details?: Record<string, unknown> };
+
+export type RunSummary = {
+  id: string;
+  short_id: string;
+  workflow_id: string;
+  workflow_name: string;
+  status: RunStatus;
+  trigger_type: string;
+  is_test: boolean;
+  version: number | null;
+  needs_attention: boolean;
+  attention_reason: string | null;
+  error: (StepError & { step?: string; node_id?: string }) | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  duration_ms: number | null;
+  next_wake_at: string | null;
+  replay_of: string | null;
+};
+
+export type StepRecord = {
+  id: string;
+  node_id: string;
+  node_type: string;
+  name: string;
+  item_index: number | null;
+  status: StepStatus;
+  handle: string | null;
+  input: unknown;
+  output: unknown;
+  error: StepError | null;
+  attempts: Array<{ number: number; status: string; error: StepError | null; wait_seconds: number | null; started_at: string; finished_at: string | null }>;
+  next_attempt_at: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  duration_ms: number | null;
+};
+
+export type RunDetail = RunSummary & { input: Record<string, unknown>; definition: Definition; steps: StepRecord[] };
+export type RunPage = { items: RunSummary[]; next_before: string | null };
+
+export type Stats = {
+  days: number;
+  runs: { total: number; succeeded: number; failed: number; success_rate: number | null };
+  previous: { total: number; succeeded: number; failed: number; success_rate: number | null };
+  needs_attention: number;
+  active_workflows: number;
+  total_workflows: number;
+  series: Array<{ date: string; label: string; runs: number; failed: number }>;
+  attention: RunSummary[];
+  recent: RunSummary[];
+};
+
+export type ConnectionInfo = {
+  id: string;
+  provider: string;
+  account: string;
+  status: "healthy" | "broken";
+  scopes: string[];
+  last_checked_at: string | null;
+  last_used_at: string | null;
+  last_error: string | null;
+  connected_at: string;
+};
+export type ConnectionList = { items: ConnectionInfo[]; providers: { google: { configured: boolean; redirect_uri: string } } };
+
+export const TERMINAL: RunStatus[] = ["succeeded", "failed", "unknown", "cancelled", "timed_out"];
