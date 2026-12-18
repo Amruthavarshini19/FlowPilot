@@ -26,3 +26,13 @@ def test_unknown_route_uses_error_shape(client):
 def test_request_id_is_echoed(client):
     res = client.get("/api/v1/health", headers={"X-Request-ID": "abc123"})
     assert res.headers["X-Request-ID"] == "abc123"
+
+
+def test_blank_env_values_fall_back_to_defaults(monkeypatch):
+    from app.core.config import Settings
+
+    monkeypatch.setenv("SECRET_KEY", "")
+    monkeypatch.setenv("GROQ_API_KEY", "")
+    settings = Settings()
+    assert settings.secret_key.get_secret_value() == "dev-only-change-me"
+    assert settings.groq_api_key is None
