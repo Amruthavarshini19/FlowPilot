@@ -182,3 +182,19 @@ def test_date_filters_read_indian_dates(frozen):
     assert t.add_hours("2026-12-24T17:00:00+05:30", -2) == "2026-12-24T15:00+05:30"
     assert t.add_hours("2026-12-24 17:00", -2) == "2026-12-24T15:00+05:30"  # plain time means IST
     assert t.render("{{ d | days_since }}", {"d": today.isoformat()}) == "0"
+
+
+def test_same_day_registration_skips_the_day_before_reminder(client, ws, fake_google, frozen):
+    add_google_connection(ws)
+    fake_google.sheets[SID] = {"Attendees": [["Ticket", "Registered", "Name", "Email", "Phone", "Status"]]}
+    wf = _from_template(client, ws, "event_registration")
+    email.outbox.clear()
+    later_today = (clock.now() + timedelta(hours=5)).astimezone(IST).isoformat(timespec="minutes")
+    body = {"name": "Sana", "email": "sana@example.com", "phone": "9876543210", "event": "Open mic",
+            "event_date": later_today, "capacity": 10}  # fmt: skip
+    run_id = hook(client, wf, body).json()["run_id"]
+    assert run_detail(client, ws, run_id)["status"] == "waiting"
+    assert _sent("Tomorrow") == []  # never "see you tomorrow" for an event later today
+    frozen.advance(hours=3, minutes=1)
+    tick()
+    assert [m.to for m in _sent("Starting soon")] == ["sana@example.com"]

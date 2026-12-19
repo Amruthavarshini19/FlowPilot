@@ -835,8 +835,16 @@ TEMPLATES: list[dict] = [
                     subject="You're registered for {{ trigger.body.event }} (EV-{{ run.id[4:] }})",
                     body="Hi {{ trigger.body.name }},\n\nYou're in! {{ trigger.body.event }} is on "
                     "{{ trigger.body.event_date | datetime_ist }}. Your ticket code is EV-{{ run.id[4:] }}.\n\n"
-                    "We'll remind you the day before.",
+                    "We'll send you a reminder before it starts.",
                 ),  # fmt: skip
+                _n(
+                    "early",
+                    "logic.condition",
+                    "Registered at least a day ahead?",
+                    rules=[
+                        {"left": "{{ trigger.body.event_date | days_until }}", "operator": "at_least", "right": "1"}
+                    ],
+                ),
                 _n(
                     "until_day_before",
                     "logic.delay",
@@ -936,7 +944,9 @@ TEMPLATES: list[dict] = [
                 _e("attendees", "has_seat"),
                 _e("has_seat", "confirm_row", "true"),
                 _e("confirm_row", "confirm_mail"),
-                _e("confirm_mail", "until_day_before"),
+                _e("confirm_mail", "early"),
+                _e("early", "until_day_before", "true"),
+                _e("early", "until_2h", "false"),  # same-day sign-ups skip the "see you tomorrow" email
                 _e("until_day_before", "still_on_1"),
                 _e("still_on_1", "not_cancelled_1", "found"),
                 _e("not_cancelled_1", "remind_day"),
