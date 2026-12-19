@@ -2,7 +2,8 @@ import { useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
-import { Button, GoogleLogo } from "@/components/ui";
+import { Button } from "@/components/ui";
+import { GoogleButton } from "./GoogleButton";
 import { FormError, PasswordInput } from "@/components/forms";
 import { api, type Me } from "@/lib/api";
 import { useSetMe } from "@/lib/session";
@@ -35,12 +36,7 @@ export function Login() {
       >
         <h2>Welcome back</h2>
         <p>Log in to your FlowPilot workspace.</p>
-        <Button variant="secondary" className="full" disabled title="Google sign-in is coming soon">
-          <GoogleLogo /> Continue with Google <small className="soon">Soon</small>
-        </Button>
-        <div className="divider">
-          <span>or continue with email</span>
-        </div>
+        <GoogleButton />
         <label htmlFor="email">Work email</label>
         <input id="email" type="email" autoComplete="email" placeholder="priya@company.in" value={email} onChange={(e) => setEmail(e.target.value)} required />
         <div className="passwordLabel">

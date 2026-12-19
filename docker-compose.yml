@@ -69,7 +69,7 @@ services:
     <<: *backend
     command: >
       watchfiles --filter python
-      "celery -A app.worker.celery_app worker --loglevel=info --concurrency=2" app
+      "celery -A app.worker.celery_app worker --loglevel=info --concurrency=${WORKER_CONCURRENCY:-6}" app
     depends_on:
       api: { condition: service_started }
 

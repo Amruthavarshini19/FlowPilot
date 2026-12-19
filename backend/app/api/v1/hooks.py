@@ -60,7 +60,14 @@ async def receive(token: str, request: Request):
     raw = await request.body()
     if len(raw) > MAX_BODY_BYTES:
         raise AppError("The request body is larger than 256 KB.", code="payload_too_large", status_code=413)
+    # The database work is blocking: do it in the thread pool so one slow insert doesn't hold up every other
+    # incoming event (load test: this cut webhook latency under concurrency several times over).
+    from starlette.concurrency import run_in_threadpool
 
+    return await run_in_threadpool(_store_event, token, request, raw)
+
+
+def _store_event(token: str, request: Request, raw: bytes):
     with SessionLocal() as db:
         wf = db.scalar(select(Workflow).where(Workflow.webhook_token == token))
         if wf is None:

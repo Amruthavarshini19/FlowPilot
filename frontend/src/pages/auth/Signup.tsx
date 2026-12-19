@@ -2,7 +2,8 @@ import { useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
-import { Button, GoogleLogo } from "@/components/ui";
+import { Button } from "@/components/ui";
+import { GoogleButton } from "./GoogleButton";
 import { FieldError, FormError, PasswordInput, PasswordStrength } from "@/components/forms";
 import { ApiError, api, type Me } from "@/lib/api";
 import { useSetMe } from "@/lib/session";
@@ -38,12 +39,7 @@ export function Signup() {
       >
         <h2>Create your free account</h2>
         <p>No credit card needed. Start with 100 free runs a month.</p>
-        <Button variant="secondary" className="full" disabled title="Google sign-in is coming soon">
-          <GoogleLogo /> Continue with Google <small className="soon">Soon</small>
-        </Button>
-        <div className="divider">
-          <span>or continue with email</span>
-        </div>
+        <GoogleButton />
         <label htmlFor="name">Full name</label>
         <input id="name" autoComplete="name" placeholder="Priya Raman" value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} />
         <FieldError message={fields.name} />

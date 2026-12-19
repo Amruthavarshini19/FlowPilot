@@ -268,6 +268,9 @@ export type Stats = {
   series: Array<{ date: string; label: string; runs: number; failed: number }>;
   attention: RunSummary[];
   recent: RunSummary[];
+  duration: { median_seconds: number | null; p95_seconds: number | null };
+  by_workflow: Array<{ id: string; name: string; status: WorkflowStatus; runs: number; succeeded: number; failed: number; success_rate: number | null; median_seconds: number | null; last_run_at: string }>;
+  ai_calls: number;
 };
 
 export type ConnectionInfo = {
@@ -333,3 +336,24 @@ export type AuditItem = {
 };
 export type AuditPage = { items: AuditItem[]; next_before: string | null };
 export type AlertSettings = { email_admins: boolean; slack_connection_id: string | null };
+
+export type Meter = { used: number; limit: number | null; percent: number | null; state: "ok" | "warning" | "full" };
+export type PlanInfo = {
+  key: string;
+  label: string;
+  price_paise: number;
+  gst_paise: number;
+  total_paise: number;
+  runs: number;
+  active_workflows: number | null;
+  seats: number;
+  ai_calls: number;
+  retention_days: number;
+};
+export type Usage = {
+  plan: PlanInfo;
+  period: { start: string; end: string; label: string };
+  meters: { runs: Meter; active_workflows: Meter; seats: Meter; ai_calls: Meter };
+  daily_runs: Array<{ date: string; runs: number }>;
+  plans: PlanInfo[];
+};

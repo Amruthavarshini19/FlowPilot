@@ -56,6 +56,9 @@ class Settings(BaseSettings):
         "meta-llama/llama-4-maverick-17b-128e-instruct", "openai/gpt-oss-20b", "llama-3.1-8b-instant",
     ])  # fmt: skip
 
+    # Bearer token for /api/v1/health/metrics (platform metrics). Required in production.
+    metrics_token: SecretStr | None = None
+
     @property
     def is_production(self) -> bool:
         return self.environment == "production"

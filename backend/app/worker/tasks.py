@@ -47,3 +47,51 @@ def send_run_alert(run_id: str) -> bool:
     from app.engine.alerts import send_run_alert as do_send
 
     return do_send(run_id)
+
+
+@celery_app.task(name="plans.usage_notice", ignore_result=True)
+def usage_notice(workspace_id: str, meter: str, level: str, used: int, limit: int) -> None:
+    """Tell a workspace's admins that a meter passed 80% or is full."""
+    import uuid
+    from zoneinfo import ZoneInfo
+
+    from app.core.config import get_settings
+    from app.db.session import SessionLocal
+    from app.engine.executor import admin_emails
+    from app.models import Workspace
+    from app.services import plans
+
+    with SessionLocal() as db:
+        ws = db.get(Workspace, uuid.UUID(workspace_id))
+        if ws is None:
+            return
+        p = plans.spec(ws)
+        to = admin_emails(db, ws.id)
+        month = plans.period(ws)[0].astimezone(ZoneInfo(ws.timezone or "Asia/Kolkata"))
+        month = month.strftime("%B")
+        name = ws.name
+    if not to:
+        return
+    what = {"runs": "runs", "ai_calls": "AI calls", "active_workflows": "active workflows", "seats": "seats"}[meter]
+    if level == "full":
+        subject = f"{name}: all {limit:,} {what} for {month} are used"
+        first = (f"{name} has used all {limit:,} {what} on the {p.label} plan for {month}. New live runs are "
+                 "refused until next month or until the plan is changed; nothing already running was stopped.")  # fmt: skip
+    else:
+        subject = f"{name} has used {round(used * 100 / limit)}% of its {what} for {month}"
+        first = (f"{name} has used {used:,} of {limit:,} {what} on the {p.label} plan for {month}. "
+                 "When they run out, new live runs are refused until next month.")  # fmt: skip
+    link = f"{get_settings().frontend_url.rstrip('/')}/billing"
+    msg = email.button_email(", ".join(to), subject, [first, "You'll get one more email if they run out."
+                                                      if level != "full" else "Test runs still work."],
+                             "See usage", link)  # fmt: skip
+    email.deliver(msg)
+
+
+@celery_app.task(name="plans.retention", ignore_result=True)
+def retention() -> int:
+    from app.db.session import SessionLocal
+    from app.services import plans
+
+    with SessionLocal() as db:
+        return plans.apply_retention(db)

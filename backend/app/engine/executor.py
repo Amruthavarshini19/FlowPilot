@@ -302,6 +302,9 @@ class _Runner:
             return self._record_failure(step, exc, new_attempt=False, attempt=attempt, started=started), retries
         except Exception as exc:  # a bug in a block: report it plainly, don't retry blindly
             log.exception("Block %s crashed in run %s", node.type, self.run.id)
+            from app.core.observe import record_error
+
+            record_error("worker", f"{node.type} in {self.run.short_id}", exc)
 
             err = permanent("INTERNAL_ERROR", f"FlowPilot hit an internal error in this step: {exc.__class__.__name__}")
             return self._record_failure(step, err, new_attempt=False, attempt=attempt, started=started), 0

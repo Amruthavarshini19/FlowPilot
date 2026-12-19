@@ -9,7 +9,7 @@ def test_onboarding_creates_workspace_with_creator_as_admin(client):
     verified_user(client)
     ws = create_workspace(
         client, "Madras Threads", team_size="2_10", goals=["payments_invoices", "enquiries_leads"],
-        apps=["Google Sheets", "WhatsApp"],
+        apps=["Google Sheets", "WhatsApp"], plan="starter",
     )  # fmt: skip
     assert ws["role"] == "admin"
     assert ws["timezone"] == "Asia/Kolkata"

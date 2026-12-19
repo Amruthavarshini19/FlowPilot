@@ -368,3 +368,35 @@ button.sideUser:hover{background:rgba(214,89,143,.08)}
 .topbar .search{min-width:0;flex:0 1 420px}
 @media(max-width:1000px){.topbar{padding:0 16px}.topbar .search kbd{display:none}.attentionBanner{flex-wrap:wrap}.attentionBanner>div:nth-child(2){flex:1 1 220px;min-width:0}.attentionBanner .bannerActions{flex-wrap:wrap}.runHeader{flex-wrap:wrap}}
 @media(max-width:760px){.topbar .search{display:none}.topbar>.button:first-of-type{margin-left:auto}.topbar>.button.primary{width:42px;padding:0;font-size:0;gap:0}.topbar>.button.primary svg{width:18px;height:18px}.runDetail{grid-template-columns:1fr}}
+
+/* Phase 6: usage & plan */
+.usageLayout{display:grid;grid-template-columns:1.2fr 1fr;gap:14px;margin-bottom:22px}
+.meterRow{padding:12px 0;border-bottom:1px solid var(--line)}
+.meterRow:last-child{border-bottom:0}
+.meterRow>div:first-child{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px}
+.meterRow>div:first-child span{display:flex;gap:8px;align-items:center;font-variant-numeric:tabular-nums}
+.meterRow small{display:block;margin-top:5px;font-size:11px;color:var(--muted)}
+.meterBar{height:8px;margin-top:8px;border-radius:99px;background:color-mix(in srgb,var(--muted) 18%,transparent);overflow:hidden}
+.meterBar i{display:block;height:100%;border-radius:99px;background:#36d695}
+.meterBar i.unlimited{background:repeating-linear-gradient(90deg,color-mix(in srgb,#36d695 40%,transparent) 0 8px,transparent 8px 14px)}
+.meterRow.warning .meterBar i{background:#ffbc64}.meterRow.full .meterBar i{background:#ff6b6b}
+.dayBars{height:160px;margin-top:18px;display:flex;align-items:flex-end;gap:3px}
+.dayBars span{flex:1;height:100%;display:flex;align-items:flex-end}
+.dayBars i{width:100%;min-height:2px;border-radius:4px 4px 0 0;background:var(--accent)}
+.dayAxis{display:flex;justify-content:space-between;margin-top:6px;font-size:10px;color:var(--muted)}
+.planGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.planOption{display:flex;flex-direction:column;gap:10px}
+.planOption.current{border-color:var(--accent)}
+.planOption .price{font-size:22px;font-weight:700}
+.planOption .price small{font-size:11px;font-weight:500;color:var(--muted)}
+.planOption ul{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:12px;flex:1}
+.planOption li{display:flex;gap:8px;align-items:center}
+.planOption li svg{width:14px;height:14px;color:#36d695}
+.pageNote svg{width:14px;height:14px;vertical-align:-2px}
+.modalActions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.usageBanner{display:flex;align-items:center;gap:10px;margin:-8px 0 18px;padding:10px 14px;border-radius:12px;font-size:12px;border:1px solid color-mix(in srgb,#ffbc64 50%,transparent);background:color-mix(in srgb,#ffbc64 8%,transparent)}
+.usageBanner.full{border-color:color-mix(in srgb,#ff6b6b 50%,transparent);background:color-mix(in srgb,#ff6b6b 8%,transparent)}
+.usageBanner svg{width:16px;height:16px;flex-shrink:0}
+.usageBanner button{margin-left:auto}
+@media(max-width:1000px){.usageLayout,.planGrid{grid-template-columns:1fr}}
+.byWorkflow{margin-bottom:14px}.byWorkflow tr.clickable{cursor:pointer}.byWorkflow tr.clickable:hover td{background:color-mix(in srgb,var(--accent) 6%,transparent)}.byWorkflow td.bad{color:#ff8f8f}

@@ -25,6 +25,10 @@ celery_app.conf.update(
     enable_utc=True,
     broker_connection_retry_on_startup=True,
     # The sweeper wakes delays and retries, recovers lost runs and fires scheduled workflows.
-    beat_schedule={"engine-sweep": {"task": "engine.sweep", "schedule": 5.0}},
+    beat_schedule={
+        "engine-sweep": {"task": "engine.sweep", "schedule": 5.0},
+        # Run data is kept as long as the workspace's plan says (7/30/90 days).
+        "plans-retention": {"task": "plans.retention", "schedule": 6 * 3600.0},
+    },
     task_routes={"engine.sweep": {"queue": "celery"}},
 )

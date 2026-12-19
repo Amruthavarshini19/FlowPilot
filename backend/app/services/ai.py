@@ -29,8 +29,8 @@ from app.models import AiCall, Plan, Workspace
 
 log = logging.getLogger(__name__)
 
-# AI calls per workspace per calendar month (IST). Generous enough to build and test; protects cost.
-MONTHLY_LIMIT = {Plan.starter: 300, Plan.pro: 5000, Plan.business: 25000}
+# Overrides of the plan's monthly AI calls (tests set these); normally empty: services/plans decides.
+MONTHLY_LIMIT: dict[Plan, int] = {}
 MAX_INPUT_CHARS = 12_000
 LOG_CHARS = 4_000
 
@@ -97,7 +97,9 @@ def usage(db: Session, workspace: Workspace) -> dict:
     used = db.scalar(select(func.count()).select_from(AiCall).where(
         AiCall.workspace_id == workspace.id, AiCall.created_at >= _month_start(),
         AiCall.status.in_(("ok", "invalid")))) or 0  # fmt: skip
-    limit = MONTHLY_LIMIT.get(workspace.plan, MONTHLY_LIMIT[Plan.starter])
+    from app.services import plans
+
+    limit = MONTHLY_LIMIT.get(workspace.plan, plans.spec(workspace).ai_calls)
     return {"used": used, "limit": limit, "configured": configured(), "model": current_model()}
 
 
@@ -240,6 +242,11 @@ def ask[T: BaseModel](
             record.status = "not_configured"
             raise AIError("AI_NOT_CONFIGURED", "FlowPilot AI isn't set up: GROQ_API_KEY is missing.")
         u = usage(db, ws)
+        if u["used"] + 1 >= 0.8 * u["limit"]:
+            from app.services import plans
+
+            plans._notify_once(ws, "ai_calls", "full" if u["used"] >= u["limit"] else "warning", u["used"] + 1,
+                               u["limit"])  # fmt: skip
         if u["used"] >= u["limit"]:
             record.status = "limit"
             raise AIError("AI_LIMIT", f"This workspace used all {u['limit']} AI calls for this month.")

@@ -3,7 +3,7 @@ import { Activity, AlertTriangle, ArrowRight, History, LayoutTemplate, ShieldChe
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { Badge, Button, IconTile } from "@/components/ui";
-import { RunStatusBadge, TRIGGER_LABEL, ago, duration } from "@/components/run";
+import { RunStatusBadge, TRIGGER_LABEL, WorkflowStatusBadge, ago, duration } from "@/components/run";
 import { api, type Stats, type Workspace } from "@/lib/api";
 import { firstName, formatDateTime, formatNumber, greeting } from "@/lib/format";
 import { useStats, useTemplates, useWs } from "@/lib/queries";
@@ -180,6 +180,45 @@ export function Dashboard() {
           </Button>
         </article>
       </div>
+
+      {s && s.by_workflow.length > 0 && (
+        <article className="panel recent byWorkflow">
+          <div className="panelHead">
+            <div>
+              <h3>By workflow</h3>
+              <p>
+                Last {days} days · live runs · typical run {s.duration.median_seconds != null ? duration(s.duration.median_seconds * 1000) : "–"}, slowest 5%{" "}
+                {s.duration.p95_seconds != null ? `over ${duration(s.duration.p95_seconds * 1000)}` : "–"}
+                {s.ai_calls > 0 ? ` · ${formatNumber(s.ai_calls)} FlowPilot AI decisions` : ""}
+              </p>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Workflow</th>
+                <th>Runs</th>
+                <th>Success</th>
+                <th>Typical time</th>
+                <th>Last run</th>
+              </tr>
+            </thead>
+            <tbody>
+              {s.by_workflow.map((w) => (
+                <tr key={w.id} onClick={() => navigate(`/runs?workflow=${w.id}`)} className="clickable">
+                  <td>
+                    <b>{w.name}</b> {w.status !== "active" && <WorkflowStatusBadge status={w.status} />}
+                  </td>
+                  <td>{formatNumber(w.runs)}</td>
+                  <td className={w.failed ? "bad" : ""}>{w.success_rate != null ? `${w.success_rate}%` : "–"}{w.failed ? ` · ${w.failed} failed` : ""}</td>
+                  <td>{w.median_seconds != null ? duration(w.median_seconds * 1000) : "–"}</td>
+                  <td>{ago(w.last_run_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </article>
+      )}
 
       <article className="panel recent">
         <div className="panelHead">

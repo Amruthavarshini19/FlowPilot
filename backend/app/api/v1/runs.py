@@ -136,7 +136,44 @@ def stats(access: Viewer, db: DB, days: int = Query(default=7, ge=1, le=90)) -> 
         select(func.count()).where(Workflow.workspace_id == ws.id, Workflow.status == WorkflowStatus.active)
     )
     total_workflows = db.scalar(select(func.count()).where(Workflow.workspace_id == ws.id))
+
+    # How long finished live runs took (start to finish, waits included), median and 95th percentile.
+    secs = func.extract("epoch", Run.finished_at - Run.started_at)
+    p50, p95 = db.execute(
+        select(func.percentile_cont(0.5).within_group(secs), func.percentile_cont(0.95).within_group(secs))
+        .where(live, Run.created_at >= since, Run.finished_at.is_not(None), Run.started_at.is_not(None))
+    ).one()  # fmt: skip
+
+    # Per workflow: the busiest ones in the window, with their own success rate and typical duration.
+    per = db.execute(
+        select(Workflow.id, Workflow.name, Workflow.status, func.count(Run.id),
+               func.sum(case((Run.status == RunStatus.succeeded, 1), else_=0)),
+               func.sum(case((Run.status.in_(bad), 1), else_=0)),
+               func.percentile_cont(0.5).within_group(secs), func.max(Run.created_at))
+        .join(Run, Run.workflow_id == Workflow.id)
+        .where(live, Run.created_at >= since)
+        .group_by(Workflow.id, Workflow.name, Workflow.status)
+        .order_by(func.count(Run.id).desc()).limit(8)
+    ).all()  # fmt: skip
+    by_workflow = []
+    for wid, name, wstatus, n, ok, failed, med, last in per:
+        ok, failed = int(ok or 0), int(failed or 0)
+        by_workflow.append({"id": str(wid), "name": name, "status": wstatus.value, "runs": int(n), "succeeded": ok,
+                            "failed": failed, "success_rate": round(100 * ok / (ok + failed), 1) if ok + failed else None,
+                            "median_seconds": round(float(med), 1) if med is not None else None,
+                            "last_run_at": last})  # fmt: skip
+
+    from app.models import AiCall
+
+    ai_calls = db.scalar(select(func.count()).select_from(AiCall).where(
+        AiCall.workspace_id == ws.id, AiCall.created_at >= since, AiCall.status == "ok")) or 0  # fmt: skip
     return {
+        "duration": {
+            "median_seconds": round(float(p50), 1) if p50 is not None else None,
+            "p95_seconds": round(float(p95), 1) if p95 is not None else None,
+        },
+        "by_workflow": by_workflow,
+        "ai_calls": int(ai_calls),
         "days": days,
         "runs": current,
         "previous": previous,

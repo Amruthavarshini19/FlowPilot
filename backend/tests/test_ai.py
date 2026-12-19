@@ -12,7 +12,7 @@ from sqlalchemy import select
 
 from app.core.config import get_settings
 from app.db.session import SessionLocal
-from app.models import AiCall, Workspace
+from app.models import AiCall
 from app.services import ai
 from tests.engine_helpers import FakeApi, api, hook, make_workflow, run_detail
 
@@ -122,10 +122,9 @@ def test_busy_ai_is_retried_later(client, ws, groq, frozen):
 
 def test_monthly_limit_and_missing_key(client, ws, groq, monkeypatch):
     wf = make_workflow(client, ws, definition=_router_flow())
-    monkeypatch.setitem(ai.MONTHLY_LIMIT, next(iter(ai.MONTHLY_LIMIT)), 0)
-    with SessionLocal() as db:
-        db.get(Workspace, __import__("uuid").UUID(ws)).plan = next(iter(ai.MONTHLY_LIMIT))
-        db.commit()
+    from app.models import Plan
+
+    monkeypatch.setitem(ai.MONTHLY_LIMIT, Plan.business, 0)
     run = run_detail(client, ws, hook(client, wf, {"message": "hi"}).json()["run_id"])
     assert run["error"]["code"] == "AI_LIMIT" and groq.requests == []
     status = client.get(f"{api(ws)}/ai/status").json()

@@ -64,3 +64,30 @@ def set_alerts(body: AlertSettings, request: Request, access: Admin, db: DB) -> 
                  object_type="workspace", object_id=access.workspace.id, summary=data, ip=client_ip(request))  # fmt: skip
     db.commit()
     return body
+
+
+@router.get("/{workspace_id}/usage")
+def get_usage(access: Viewer, db: DB) -> dict:
+    """This month's meters against the plan's limits, runs per day, and the plans to choose from."""
+    from app.services import plans
+
+    return plans.usage(db, access.workspace)
+
+
+class PlanIn(BaseModel):
+    plan: str
+
+
+@router.put("/{workspace_id}/plan")
+def set_plan(body: PlanIn, request: Request, access: Admin, db: DB) -> dict:
+    """Payments aren't connected yet, so admins switch plan directly; every change is in the audit log."""
+    from app.models import Plan
+    from app.services import plans
+
+    try:
+        plan = Plan(body.plan)
+    except ValueError as exc:
+        raise AppError("Unknown plan.", code="bad_plan") from exc
+    plans.change_plan(db, access.workspace, plan, access.user, ip=client_ip(request))
+    db.commit()
+    return plans.usage(db, access.workspace)

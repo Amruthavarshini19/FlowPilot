@@ -44,6 +44,11 @@ def create_run(
         existing = db.scalar(select(Run).where(Run.workflow_id == wf.id, Run.idempotency_key == idempotency_key))
         if existing:
             return existing, False
+    if not is_test:
+        from app.models import Workspace
+        from app.services import plans
+
+        plans.check_run(db, db.get(Workspace, wf.workspace_id))
     run = Run(
         workspace_id=wf.workspace_id,
         workflow_id=wf.id,

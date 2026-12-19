@@ -384,6 +384,12 @@ def test_dashboard_stats_are_real(client, ws, fake_api):
     assert s["runs"]["total"] == 2 and s["runs"]["failed"] == 1 and s["runs"]["success_rate"] == 50.0
     assert s["needs_attention"] == 1 and s["active_workflows"] == 1
     assert sum(d["runs"] for d in s["series"]) == 2 and len(s["series"]) == 7
+    [row] = s["by_workflow"]
+    assert row["runs"] == 2 and row["failed"] == 1 and row["success_rate"] == 50.0 and row["id"] == wf["id"]
+    assert (
+        s["duration"]["median_seconds"] is not None and s["duration"]["p95_seconds"] >= s["duration"]["median_seconds"]
+    )
+    assert s["ai_calls"] == 0
     # The dashboard sends days as a query string, exactly like this.
     month = client.get(f"{api(ws)}/stats?days=30")
     assert month.status_code == 200 and len(month.json()["series"]) == 30

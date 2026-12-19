@@ -91,6 +91,10 @@ def invite(db: Session, ws: Workspace, inviter: User, email_addr: str, role: Rol
                                  Invitation.accepted_at.is_(None), Invitation.revoked_at.is_(None))
     ):  # fmt: skip
         old.revoked_at = now()
+    db.flush()
+    from app.services import plans
+
+    plans.check_seat(db, ws)
     token = security.new_opaque_token()
     inv = Invitation(workspace_id=ws.id, email=email_addr.lower(), role=role, token_hash=security.hash_token(token),
                      invited_by_id=inviter.id, expires_at=now() + INVITE_TTL, last_sent_at=now())  # fmt: skip

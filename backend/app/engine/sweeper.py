@@ -18,6 +18,7 @@ from app.engine import clock
 from app.engine.graph import Graph
 from app.engine.nodes import ScheduleConfig
 from app.models import Run, RunStatus, Workflow, WorkflowStatus, WorkflowVersion
+from app.services import plans
 from app.services import runs as run_service
 
 log = logging.getLogger(__name__)
@@ -68,10 +69,15 @@ def fire_schedules(db: Session) -> list[str]:
         if late > CATCH_UP_LIMIT:
             payload["note"] = f"Server was unavailable; this run catches up a slot missed by {late}."
         # The slot time is the idempotency key, so a slot can never produce two runs.
-        run, created = run_service.create_run(
-            db, wf, trigger_type="schedule", input=payload, is_test=False, definition=version.definition,
-            version=version, idempotency_key=f"schedule:{slot.isoformat()}",
-        )  # fmt: skip
+        try:
+            run, created = run_service.create_run(
+                db, wf, trigger_type="schedule", input=payload, is_test=False, definition=version.definition,
+                version=version, idempotency_key=f"schedule:{slot.isoformat()}",
+            )  # fmt: skip
+        except plans.LimitReached as exc:  # the admins were emailed; the next slot tries again
+            log.warning("Schedule %s skipped: %s", wf.id, exc.message)
+            wf.next_run_at = cfg.next_after(now)
+            continue
         wf.next_run_at = cfg.next_after(now)
         if created:
             started.append(str(run.id))

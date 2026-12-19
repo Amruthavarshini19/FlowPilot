@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Activity,
+  AlertTriangle,
   Bell,
   Check,
   ChevronDown,
@@ -22,19 +23,19 @@ import {
   Users,
   Workflow,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { type Screen } from "@/lib/screens";
 import { Logo, Button } from "@/components/ui";
 import { initials, planLabel, roleLabel } from "@/lib/format";
 import { useLogout, useMe, useWorkspace } from "@/lib/session";
 import { useLiveWorkspace } from "@/lib/live";
-import { useApprovals, useRunCounts, useWs } from "@/lib/queries";
+import { useApprovals, useRunCounts, useUsage, useWs } from "@/lib/queries";
 
 export const navItems: Array<[Screen, string, React.ReactNode]> = [
   ["dashboard","Dashboard",<Home />], ["workflows","Workflows",<Workflow />], ["templates","Templates",<LayoutTemplate />],
   ["runs","Runs",<Activity />], ["approvals","Approvals",<ClipboardCheck />], ["connections","Connections",<Link2 />], ["team","Team",<Users />],
   ["audit","Audit log",<ScrollText />],
-  ["billing","Usage & Billing",<CreditCard />], ["settings","Settings",<Settings />], ["design","Design system",<Grid2X2 />],
+  ["billing","Usage & plan",<CreditCard />], ["settings","Settings",<Settings />], ["design","Design system",<Grid2X2 />],
 ];
 
 /** Closes a popover when clicking outside it or pressing Escape. */
@@ -101,6 +102,28 @@ function WorkspaceSwitcher() {
   );
 }
 
+/** Shown on every page once a meter passes 80% (research §5: soft warnings, clear behaviour at the limit). */
+function UsageBanner() {
+  const usage = useUsage();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  if (!usage.data || pathname === "/billing") return null;
+  const names: Record<string, string> = { runs: "runs", active_workflows: "active workflows", seats: "team seats", ai_calls: "AI calls" };
+  const hot = Object.entries(usage.data.meters).filter(([, m]) => m.state !== "ok");
+  if (!hot.length) return null;
+  const full = hot.filter(([, m]) => m.state === "full");
+  const list = (full.length ? full : hot).map(([k, m]) => `${names[k]} (${m.used.toLocaleString("en-IN")} of ${(m.limit ?? 0).toLocaleString("en-IN")})`).join(", ");
+  return (
+    <div className={`usageBanner ${full.length ? "full" : ""}`} role="status">
+      <AlertTriangle />
+      <span>{full.length ? `Limit reached for ${list}. New live runs that need more are refused.` : `Over 80% of this month's ${list}.`}</span>
+      <Button variant="ghost" onClick={() => navigate("/billing")}>
+        See usage
+      </Button>
+    </div>
+  );
+}
+
 function UserMenu() {
   const navigate = useNavigate();
   const { data: me } = useMe();
@@ -142,5 +165,5 @@ export function AppShell({ screen, go, light, toggleTheme, children }: { screen:
   const { isAdmin, canEdit } = useWs();
   const waiting = useApprovals("pending").data?.pending_for_me ?? 0;
   const visible = navItems.filter(([s]) => s !== "audit" || isAdmin); // the audit log is for admins
-  return <div className="appShell"><aside><div className="sideTop"><Logo /><Button variant="ghost" aria-label="Collapse menu"><Menu /></Button></div><WorkspaceSwitcher /><nav>{visible.map(([s,n,i])=><button className={screen===s?"active":""} onClick={()=>go(s)} key={s} title={n}>{i}<span>{n}</span>{s==="runs"&&attention>0&&<b className="count" title={`${attention} need attention`}>{attention}</b>}{s==="approvals"&&waiting>0&&<b className="count info" title={`${waiting} waiting for you`}>{waiting}</b>}</button>)}</nav><UserMenu /></aside><div className="appMain"><header className="topbar"><div className="search"><Search /><input placeholder="Search workflows, runs, people..." /><kbd>⌘ K</kbd></div>{canEdit&&<Button onClick={()=>go("builder")}><Plus /> Create workflow</Button>}<Button variant="ghost" aria-label="Notifications"><Bell /></Button><Button variant="ghost" onClick={toggleTheme} aria-label="Toggle theme">{light?<Moon />:<Sun />}</Button><span className="avatar">{me ? initials(me.user.name) : ""}</span></header><main>{children}</main></div></div>;
+  return <div className="appShell"><aside><div className="sideTop"><Logo /><Button variant="ghost" aria-label="Collapse menu"><Menu /></Button></div><WorkspaceSwitcher /><nav>{visible.map(([s,n,i])=><button className={screen===s?"active":""} onClick={()=>go(s)} key={s} title={n}>{i}<span>{n}</span>{s==="runs"&&attention>0&&<b className="count" title={`${attention} need attention`}>{attention}</b>}{s==="approvals"&&waiting>0&&<b className="count info" title={`${waiting} waiting for you`}>{waiting}</b>}</button>)}</nav><UserMenu /></aside><div className="appMain"><header className="topbar"><div className="search"><Search /><input placeholder="Search workflows, runs, people..." /><kbd>⌘ K</kbd></div>{canEdit&&<Button onClick={()=>go("builder")}><Plus /> Create workflow</Button>}<Button variant="ghost" aria-label="Notifications"><Bell /></Button><Button variant="ghost" onClick={toggleTheme} aria-label="Toggle theme">{light?<Moon />:<Sun />}</Button><span className="avatar">{me ? initials(me.user.name) : ""}</span></header><main><UsageBanner />{children}</main></div></div>;
 }

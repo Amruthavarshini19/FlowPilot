@@ -53,6 +53,8 @@ class User(UUIDPk, Timestamps, Base):
     # Null for accounts that only sign in with Google.
     password_hash: Mapped[str | None] = mapped_column(String(255))
     auth_provider: Mapped[str] = mapped_column(String(20), default="password")
+    # Google's permanent id for the person ("sub"), once they've signed in with Google.
+    google_sub: Mapped[str | None] = mapped_column(String(64), unique=True)
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     timezone: Mapped[str] = mapped_column(String(64), default="Asia/Kolkata")

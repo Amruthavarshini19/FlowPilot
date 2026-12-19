@@ -74,7 +74,20 @@ def verified_user(client: TestClient, email_addr: str = "priya@madrasthreads.in"
     return res.json()
 
 
-def create_workspace(client: TestClient, name: str = "Madras Threads", **extra) -> dict:
+def create_workspace(client: TestClient, name: str = "Madras Threads", plan: str = "business", **extra) -> dict:
+    """New workspaces start on Starter; most tests aren't about limits, so they run on Business
+    unless they ask for another plan (tests/test_plans.py)."""
     res = client.post("/api/v1/workspaces", json={"name": name, **extra})
     assert res.status_code == 201, res.text
-    return res.json()
+    ws = res.json()
+    if plan != "starter":
+        import uuid
+
+        from app.db.session import SessionLocal
+        from app.models import Plan, Workspace
+
+        with SessionLocal() as db:
+            db.get(Workspace, uuid.UUID(ws["id"])).plan = Plan(plan)
+            db.commit()
+        ws["plan"] = plan
+    return ws

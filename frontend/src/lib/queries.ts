@@ -3,6 +3,7 @@ import {
   api,
   TERMINAL,
   type AiStatus,
+  type Usage,
   type AlertSettings,
   type ApprovalInbox,
   type ConnectionList,
@@ -137,4 +138,9 @@ export function useAiStatus(check = false) {
     enabled: !!base,
     staleTime: check ? 60_000 : 15_000,
   });
+}
+
+export function useUsage() {
+  const { base } = useWs();
+  return useQuery({ queryKey: ["usage", base], queryFn: () => api<Usage>(`${base}/usage`), enabled: !!base, staleTime: 30_000 });
 }

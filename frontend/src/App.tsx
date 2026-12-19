@@ -19,6 +19,8 @@ import { Runs } from "@/pages/Runs";
 import { RunDetail } from "@/pages/RunDetail";
 import { Connections } from "@/pages/Connections";
 import { SimplePage } from "@/pages/SimplePage";
+import { Billing } from "@/pages/Billing";
+import { GoogleDone } from "@/pages/auth/GoogleButton";
 import { Team } from "@/pages/Team";
 import { Settings } from "@/pages/Settings";
 import { Approvals } from "@/pages/Approvals";
@@ -78,6 +80,7 @@ export default function App() {
       <Route path={screenPaths.signup} element={<Guard need="guest"><Signup /></Guard>} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
+      <Route path="/auth/done" element={<GoogleDone />} />
       <Route path={screenPaths.verify} element={<Guard need="unverified"><Verify /></Guard>} />
       <Route path={screenPaths.onboarding} element={<Guard need="verified"><Onboarding /></Guard>} />
 
@@ -94,7 +97,7 @@ export default function App() {
       {/* Public pages behind links in emails: they work with or without a login. */}
       <Route path="/invite/:token" element={<InviteAccept />} />
       <Route path="/approve/:token" element={<ApprovePage />} />
-      <Route path="/billing" element={shell("billing", <SimplePage screen="billing" go={go} />)} />
+      <Route path="/billing" element={shell("billing", <Billing />)} />
       <Route path="/settings" element={shell("settings", <Settings />)} />
       <Route path="/design" element={shell("design", <SimplePage screen="design" go={go} />)} />
       <Route path="*" element={<Navigate to="/" replace />} />

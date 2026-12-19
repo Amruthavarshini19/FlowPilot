@@ -154,6 +154,9 @@ def publish(db: Session, wf: Workflow, user: User, *, note: str | None = None, i
             details=[i.model_dump() for i in issues],
             status_code=422,
         )
+    from app.services import plans
+
+    plans.check_activate(db, db.get(Workspace, wf.workspace_id), wf)
     number = (db.scalar(select(func.max(WorkflowVersion.number)).where(WorkflowVersion.workflow_id == wf.id)) or 0) + 1
     version = WorkflowVersion(workflow_id=wf.id, number=number, definition=wf.draft_definition,
                               note=note, created_by_id=user.id)  # fmt: skip
@@ -170,6 +173,10 @@ def publish(db: Session, wf: Workflow, user: User, *, note: str | None = None, i
 def set_paused(db: Session, wf: Workflow, user: User, paused: bool, ip: str | None = None) -> None:
     if wf.active_version_id is None:
         raise Conflict("Publish the workflow first.", code="not_published")
+    if not paused:
+        from app.services import plans
+
+        plans.check_activate(db, db.get(Workspace, wf.workspace_id), wf)
     wf.status = WorkflowStatus.paused if paused else WorkflowStatus.active
     version = db.get(WorkflowVersion, wf.active_version_id)
     _sync_trigger(wf, version.definition)

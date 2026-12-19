@@ -108,3 +108,48 @@ def reset_password(body: ResetPasswordIn, request: Request, response: Response, 
     _clear_session_cookies(response)
     response.status_code = status.HTTP_204_NO_CONTENT
     return response
+
+
+# ---- Sign in with Google ----------------------------------------------------------------
+
+
+@router.get("/providers")
+def providers() -> dict:
+    from app.services import google_login
+
+    return {"google": google_login.is_configured()}
+
+
+@router.get("/google/start", include_in_schema=False)
+def google_start(request: Request, next: str | None = None):
+    from fastapi.responses import RedirectResponse
+
+    from app.services import google_login
+
+    return RedirectResponse(google_login.start_url(next, client_ip(request)), status_code=302)
+
+
+@router.get("/google/callback", include_in_schema=False)
+def google_callback(request: Request, db: DB, code: str | None = None, state: str | None = None,
+                    error: str | None = None):  # fmt: skip
+    from urllib.parse import urlencode
+
+    from fastapi.responses import RedirectResponse
+
+    from app.core.errors import AppError
+    from app.services import google_login
+
+    app_url = get_settings().frontend_url.rstrip("/")
+    if error:  # the person pressed Cancel on Google's page
+        msg = "Google sign-in was cancelled." if error == "access_denied" else f"Google sign-in failed ({error})."
+        return RedirectResponse(f"{app_url}/login?{urlencode({'google_error': msg})}", status_code=302)
+    try:
+        user, issued, next_path, _ = google_login.finish(
+            db, code=code, state=state, user_agent=request.headers.get("user-agent"), ip=client_ip(request))  # fmt: skip
+        db.commit()
+    except AppError as exc:
+        db.rollback()
+        return RedirectResponse(f"{app_url}/login?{urlencode({'google_error': exc.message})}", status_code=302)
+    response = RedirectResponse(f"{app_url}/auth/done?{urlencode({'next': next_path})}", status_code=302)
+    _set_session_cookies(response, issued)
+    return response
