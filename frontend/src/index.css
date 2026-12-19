@@ -364,3 +364,7 @@ button.sideUser:hover{background:rgba(214,89,143,.08)}
 .aiUsage{display:flex;align-items:center;gap:10px;font-size:12px}
 .aiUsage meter{flex:1;height:8px}
 @media(max-width:820px){.aiResult{margin-left:16px}.aiResult.sideBySide{grid-template-columns:1fr}}
+/* Narrow windows, part 2: the top bar and banners wrap instead of pushing the page sideways. */
+.topbar .search{min-width:0;flex:0 1 420px}
+@media(max-width:1000px){.topbar{padding:0 16px}.topbar .search kbd{display:none}.attentionBanner{flex-wrap:wrap}.attentionBanner>div:nth-child(2){flex:1 1 220px;min-width:0}.attentionBanner .bannerActions{flex-wrap:wrap}.runHeader{flex-wrap:wrap}}
+@media(max-width:760px){.topbar .search{display:none}.topbar>.button:first-of-type{margin-left:auto}.topbar>.button.primary{width:42px;padding:0;font-size:0;gap:0}.topbar>.button.primary svg{width:18px;height:18px}.runDetail{grid-template-columns:1fr}}

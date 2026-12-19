@@ -323,15 +323,19 @@ def explain(db: Session, run: Run, user: User, *, refresh: bool = False) -> dict
 
 
 def apply_fix(db: Session, run: Run, user: User, ip: str | None = None) -> Run:
-    """Publish the suggested one-field change as a new version, log it, and replay the run on it."""
+    """Make the suggested one-field change, log it, and replay the run on it.
+
+    A live run's fix is published as a new version (so the next live runs get it too). A test run, or a
+    workflow that was never published, gets the fix in its draft and a new test run, like any other edit.
+    """
     change = (run.explanation or {}).get("change")
     if not change:
         raise BadRequest("There's no suggested change to apply for this run.")
     wf = db.get(Workflow, run.workflow_id)
     if wf is None:
         raise BadRequest("The workflow was deleted.")
-    detail = wf_service.workflow_detail(db, wf)
-    if detail.get("has_unpublished_changes"):
+    publish = not run.is_test and wf.active_version_id is not None
+    if publish and wf_service.workflow_detail(db, wf).get("has_unpublished_changes"):
         raise Conflict("This workflow has unpublished edits. Publish or discard them first, then apply the fix.")
     definition = deepcopy(wf.draft_definition)
     node = next((n for n in definition.get("nodes", []) if n["id"] == change["node_id"]), None)
@@ -344,16 +348,18 @@ def apply_fix(db: Session, run: Run, user: User, ip: str | None = None) -> Run:
     if errs:
         raise BadRequest(f"The change isn't valid any more: {errs[0]}")
     wf_service.update_draft(db, wf, user, definition=definition, name=None, description=None, ip=ip)
-    note = f"Fix suggested by FlowPilot AI for {run.short_id}: {change['step_name']} → {change['field_label']}"
-    wf_service.publish(db, wf, user, note=note[:200], ip=ip)
+    if publish:
+        note = f"Fix suggested by FlowPilot AI for {run.short_id}: {change['step_name']} → {change['field_label']}"
+        wf_service.publish(db, wf, user, note=note[:200], ip=ip)
     audit.record(db, "workflow.ai_fix_applied", actor_id=user.id, workspace_id=wf.workspace_id,
                  object_type="workflow", object_id=wf.id,
                  summary={"name": wf.name, "run": run.short_id, "step": change["step_name"],
-                          "field": change["field_label"], "old": _short(change["old"]), "new": _short(change["new"])},
+                          "field": change["field_label"], "old": _short(change["old"]), "new": _short(change["new"]),
+                          "published": publish},
                  ip=ip)  # fmt: skip
     db.flush()
     new = run_service.replay(db, run, user, ip=ip)
-    run.explanation = {**run.explanation, "applied": {"by": user.email, "new_run": new.short_id}}
+    run.explanation = {**run.explanation, "applied": {"by": user.email, "new_run": new.short_id, "published": publish}}
     return new
 
 

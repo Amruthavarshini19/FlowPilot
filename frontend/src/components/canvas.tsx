@@ -111,7 +111,7 @@ const Box = memo(function Box({ data, selected }: NodeProps<Node<BoxData>>) {
   const many = data.handles.length > 1;
   return (
     <div
-      className={`canvasNode cat-${data.category} ${selected ? "selected" : ""} ${data.issues ? "hasIssue" : ""} ${data.status ? `st-${data.status}` : ""} ${data.dimmed ? "dimmed" : ""}`}
+      className={`canvasNode cat-${data.category} ${data.handles.length > 3 ? "manyExits" : ""} ${selected ? "selected" : ""} ${data.issues ? "hasIssue" : ""} ${data.status ? `st-${data.status}` : ""} ${data.dimmed ? "dimmed" : ""}`}
       style={{ width: NODE_W }}
     >
       {!data.isTrigger && <Handle type="target" position={Position.Top} className="canvasHandle" />}
@@ -129,7 +129,7 @@ const Box = memo(function Box({ data, selected }: NodeProps<Node<BoxData>>) {
         return (
           <div key={h}>
             <Handle id={h} type="source" position={Position.Bottom} className="canvasHandle" style={{ left }} />
-            {many && <span className="handleLabel" style={{ left }}>{data.handleNames[h] ?? h}</span>}
+            {many && <span className={`handleLabel${data.handles.length > 3 && i % 2 ? " lower" : ""}`} style={{ left }} title={data.handleNames[h] ?? h}>{data.handleNames[h] ?? h}</span>}
             {data.onAdd && (
               <button
                 type="button"

@@ -36,3 +36,5 @@
 .canvasWrap .react-flow__attribution{background:transparent;font-size:9px}.canvasWrap .react-flow__attribution a{color:var(--muted)}
 /* A bigger invisible target around each dot makes it easy to grab with a mouse or finger. */
 .canvasHandle.react-flow__handle::after{content:"";position:absolute;inset:-9px;border-radius:99px}
+.handleLabel.lower{top:calc(100% + 24px)}
+.manyExits .canvasAdd{top:calc(100% + 44px)}

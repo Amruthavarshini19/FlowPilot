@@ -242,7 +242,11 @@ function ExplainPanel({ run }: { run: Run }) {
           {canEdit &&
             (confirming ? (
               <div className="fixConfirm">
-                <span>This publishes a new version with only this change, then replays this run with the same input.</span>
+                <span>
+                  {run.is_test || !run.version
+                    ? "This changes the step in your draft (nothing is published) and starts a new test run with the same input."
+                    : "This publishes a new version with only this change, then replays this run with the same input."}
+                </span>
                 <Button variant="ghost" onClick={() => setConfirming(false)} disabled={apply.isPending}>
                   Cancel
                 </Button>
@@ -260,7 +264,7 @@ function ExplainPanel({ run }: { run: Run }) {
       )}
       {ex.applied && (
         <p className="aiNote">
-          Fix applied by {ex.applied.by}; replayed as <Link to={`/runs/${ex.applied.new_run}`}>{ex.applied.new_run}</Link>.
+          Fix applied by {ex.applied.by}{ex.applied.published ? " and published" : " to the draft"}; replayed as <Link to={`/runs/${ex.applied.new_run}`}>{ex.applied.new_run}</Link>.
         </p>
       )}
       <div>

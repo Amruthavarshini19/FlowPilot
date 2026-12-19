@@ -252,7 +252,7 @@ export type Explanation = {
   change: FixChange | null;
   step: { id: string; name: string } | null;
   model?: string;
-  applied?: { by: string; new_run: string };
+  applied?: { by: string; new_run: string; published?: boolean };
 };
 export type AiStatus = { used: number; limit: number; configured: boolean; model: string; check?: { configured: boolean; ok: boolean; message: string; model?: string } };
 export type RunDetail = RunSummary & { input: Record<string, unknown>; definition: Definition; steps: StepRecord[]; explanation: Explanation | null };

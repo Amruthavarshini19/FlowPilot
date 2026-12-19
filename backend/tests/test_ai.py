@@ -263,6 +263,26 @@ def test_explain_then_apply_fix_publishes_a_version_and_replays(client, ws, groq
     assert "workflow.ai_fix_applied" in actions and "run.explained" in actions
 
 
+def test_a_fix_for_a_test_run_goes_into_the_draft(client, ws, groq, fake_api):
+    flow = {"nodes": [{"id": "start", "type": "trigger.webhook", "name": "Hook", "config": {}},
+                      {"id": "call", "type": "action.http", "name": "Check stock",
+                       "config": {"url": fake_api.url + "/stokc", "method": "GET", "retries": 0}}],
+            "edges": [{"source": "start", "target": "call"}]}  # fmt: skip
+    wf = make_workflow(client, ws, definition=flow, publish=False)
+    fake_api.respond(404, {})
+    run_id = client.post(f"{api(ws)}/workflows/{wf['id']}/test", json={"body": {}}).json()["short_id"]
+    groq.answer({"cause": "Typo.", "fix": "Use /stock.", "category": "settings", "retry_will_help": False,
+                 "change": {"node_id": "call", "field": "url", "value": fake_api.url + "/stock"}})  # fmt: skip
+    client.post(f"{api(ws)}/runs/{run_id}/explain", json={})
+    res = client.post(f"{api(ws)}/runs/{run_id}/apply-fix")
+    assert res.status_code == 202, res.text
+    new = run_detail(client, ws, res.json()["id"])
+    assert new["is_test"] and new["status"] == "succeeded"
+    detail = client.get(f"{api(ws)}/workflows/{wf['id']}").json()
+    assert detail["status"] == "draft" and detail["active_version"] is None  # nothing published behind your back
+    assert detail["draft_definition"]["nodes"][1]["config"]["url"].endswith("/stock")
+
+
 def test_unsafe_or_invalid_fixes_are_never_offered(client, ws, groq, fake_api):
     flow = {"nodes": [{"id": "start", "type": "trigger.webhook", "name": "Hook", "config": {}},
                       {"id": "call", "type": "action.http", "name": "Call", "config": {"url": fake_api.url + "/x",
@@ -299,6 +319,14 @@ def test_viewers_can_ask_why_but_not_apply_or_generate(client, ws, groq, fake_ap
                  "retry_will_help": True, "change": None})  # fmt: skip
     assert ravi.post(f"{api(ws)}/runs/{run_id}/explain", json={}).status_code == 200
     assert ravi.post(f"{api(ws)}/runs/{run_id}/apply-fix").status_code == 403
+
+
+def test_a_whole_object_can_be_read_as_text(client, ws, groq):
+    wf = make_workflow(client, ws, definition=_router_flow(text="{{ trigger.body }}"))
+    groq.answer({"label": "Sales", "confidence": 90, "reason": "Price question."})
+    run = run_detail(client, ws, hook(client, wf, {"name": "Meera", "message": "Price for 5 sarees?"}).json()["run_id"])
+    assert run["status"] == "succeeded", run["error"]
+    assert '"message": "Price for 5 sarees?"' in groq.sent()["messages"][1]["content"]
 
 
 def test_redact_rules():

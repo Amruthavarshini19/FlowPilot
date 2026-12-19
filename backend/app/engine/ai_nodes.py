@@ -6,6 +6,7 @@ the call logged (masked). AI steps only read and write data inside FlowPilot; an
 goes through a normal send step, where an approval can sit in front of it.
 """
 
+import json
 import re
 from typing import Literal
 
@@ -31,6 +32,15 @@ def _text(raw: str, ctx: RunContext) -> str:
     return ai.clip(ai.redact(str(raw or ""), list((ctx.vars.get("secrets") or {}).values())))
 
 
+def _as_text(v):
+    """A whole object (e.g. {{ trigger.body }}) is fine to read: send it as JSON text."""
+    if v is None:
+        return ""
+    if isinstance(v, str):
+        return v
+    return json.dumps(v, ensure_ascii=False, default=str)
+
+
 def _call(ctx: RunContext, kind: str, **kw):
     try:
         return ai.ask(workspace_id=ctx.workspace_id, kind=kind, run_id=ctx.run_id, node_id=ctx.node_id, **kw)
@@ -51,6 +61,11 @@ class ClassifyConfig(BaseModel):
     instructions: str = Field(default="", max_length=2000)
     min_confidence: int = Field(default=70, ge=0, le=100)
     retries: int = Field(default=2, ge=0, le=5)
+
+    @field_validator("text", mode="before")
+    @classmethod
+    def _text(cls, v):
+        return _as_text(v)
 
     @field_validator("labels")
     @classmethod
@@ -149,6 +164,11 @@ class SummarizeConfig(BaseModel):
     instructions: str = Field(default="", max_length=1000)
     retries: int = Field(default=2, ge=0, le=5)
 
+    @field_validator("text", mode="before")
+    @classmethod
+    def _text(cls, v):
+        return _as_text(v)
+
 
 class SummaryAnswer(BaseModel):
     summary: str = Field(min_length=1, max_length=4000)
@@ -229,6 +249,11 @@ class ExtractConfig(BaseModel):
         {"key": "amount", "value": "Amount in rupees, as a number"},
     ], max_length=20)  # fmt: skip
     retries: int = Field(default=2, ge=0, le=5)
+
+    @field_validator("text", mode="before")
+    @classmethod
+    def _text(cls, v):
+        return _as_text(v)
 
     @field_validator("fields")
     @classmethod
