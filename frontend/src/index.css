@@ -296,3 +296,26 @@ button.sideUser:hover{background:rgba(214,89,143,.08)}
 .filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}.filters input{min-width:240px}
 .auditTable td{vertical-align:top}.auditTable td b,.auditTable td small{display:block}.auditWhat{color:var(--muted);max-width:420px;overflow-wrap:anywhere}
 .panel.recent>.button{margin:12px auto 0;display:flex}
+
+/* Narrow windows: nothing may slide under the fixed sidebar.
+   Wide tables scroll inside their panel; card grids drop to fewer columns;
+   below 820px the sidebar becomes an icon rail. */
+.runTable,.recent{overflow-x:auto}
+.integrationGrid>*,.workflowGrid>*{min-width:0}
+.appMain{min-width:0}
+@media(max-width:1100px){.integrationGrid,.workflowGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:820px){
+  .appShell{grid-template-columns:76px 1fr}
+  .appShell>aside{width:76px;padding:16px 10px;align-items:center}
+  .appShell>aside .sideTop{justify-content:center}
+  .appShell>aside .sideTop>.button,.appShell>aside .logo strong{display:none}
+  .appShell>aside .workspace>div,.appShell>aside .workspace>svg,.appShell>aside .sideUser>div,.appShell>aside .sideUser>svg{display:none}
+  .appShell>aside .workspace,.appShell>aside .sideUser{justify-content:center;padding-left:0;padding-right:0}
+  .appShell aside nav{width:100%}
+  .appShell aside nav button{position:relative;justify-content:center;padding:0}
+  .appShell aside nav button span{display:none}
+  .appShell aside nav button .count{position:absolute;top:2px;right:2px}
+  .appShell .menuAnchor .menu{left:0;min-width:220px}
+  .appMain>main{padding:22px 18px}
+  .integrationGrid,.workflowGrid{grid-template-columns:minmax(0,1fr)}
+}

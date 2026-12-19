@@ -7,7 +7,7 @@ import { FormError } from "@/components/forms";
 import { ApiError, api, type InvitePreview, type Me } from "@/lib/api";
 import { roleLabel } from "@/lib/format";
 import { forgetInvite, rememberInvite } from "@/lib/invite";
-import { useLogout, useMe, useWorkspace } from "@/lib/session";
+import { useMe, useWorkspace } from "@/lib/session";
 import { AuthLayout } from "./auth/AuthLayout";
 
 const ROLE_CAN = {
@@ -22,7 +22,11 @@ export function InviteAccept() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const me = useMe();
-  const logout = useLogout();
+  // Log out but stay on this page, so the invited person can sign up or log in right here.
+  const logout = useMutation({
+    mutationFn: () => api<void>("/auth/logout", { method: "POST" }),
+    onSettled: () => qc.setQueryData(["me"], null),
+  });
   const { switchTo } = useWorkspace();
   const invite = useQuery({ queryKey: ["invite", token], queryFn: () => api<InvitePreview>(`/invitations/${token}`), retry: false });
 
@@ -93,7 +97,7 @@ export function InviteAccept() {
                   You're logged in as {user!.email}, but this invitation is for {inv.email}.
                 </p>
                 <Button variant="secondary" className="full" onClick={() => logout.mutate()}>
-                  <LogOut /> Log out and switch account
+                  <LogOut /> Log out, then continue as {inv.email}
                 </Button>
               </div>
             )}
