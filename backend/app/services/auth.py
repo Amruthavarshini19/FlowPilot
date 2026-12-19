@@ -161,6 +161,25 @@ def refresh(db: Session, refresh_token: str | None, *, user_agent: str | None, i
     if session is None or session.revoked_at is not None or session.expires_at < now():
         raise Unauthorized("Your session has ended. Please log in again.", code="session_expired")
     if session.replaced_at is not None:
+        # Has anything newer in this login been used since this token was replaced? If not, the browser
+        # most likely never received the new token (a request cut off by a page change or a restart) and
+        # this is the same browser, not a thief.
+        newer_used = db.scalar(
+            select(func.count()).select_from(RefreshSession).where(
+                RefreshSession.family_id == session.family_id, RefreshSession.replaced_at > session.replaced_at)
+        )  # fmt: skip
+        if newer_used == 0 and now() - session.replaced_at >= REFRESH_RACE_GRACE:
+            db.execute(
+                update(RefreshSession)
+                .where(RefreshSession.family_id == session.family_id, RefreshSession.revoked_at.is_(None),
+                       RefreshSession.replaced_at.is_(None), RefreshSession.id != session.id)
+                .values(revoked_at=now())
+            )  # fmt: skip
+            user = db.get(User, session.user_id)
+            if user is None:
+                raise Unauthorized("Please log in again.", code="not_authenticated")
+            return _issue(db, user, persistent=session.persistent, family_id=session.family_id,
+                          user_agent=user_agent, ip=ip)  # fmt: skip
         if now() - session.replaced_at < REFRESH_RACE_GRACE:
             # A second request (another tab, or one that left before the new cookie was stored) used the
             # token that was just rotated. Give it a fresh token of its own: answering 401 here would leave
@@ -171,8 +190,8 @@ def refresh(db: Session, refresh_token: str | None, *, user_agent: str | None, i
                 raise Unauthorized("Please log in again.", code="not_authenticated")
             return _issue(db, user, persistent=session.persistent, family_id=session.family_id,
                           user_agent=user_agent, ip=ip)  # fmt: skip
-        # An old token came back long after it was replaced: assume it was stolen and end every session
-        # from that login.
+        # An old token came back after a newer one was already in use: assume it was stolen and end every
+        # session from that login.
         db.execute(
             update(RefreshSession)
             .where(RefreshSession.family_id == session.family_id, RefreshSession.revoked_at.is_(None))

@@ -123,10 +123,12 @@ def test_reusing_an_old_refresh_token_ends_the_whole_session(client):
     verified_user(client)
     stolen = client.cookies.get("fp_refresh")
     client.post("/api/v1/auth/refresh")
+    client.post("/api/v1/auth/refresh")  # the newer token has been used: the real browser has moved on
     current = client.cookies.get("fp_refresh")
-    # Push the rotation outside the two-tabs grace window.
+    # Push the rotations outside the two-tabs grace window (keeping their order).
     with SessionLocal() as db:
-        db.execute(update(RefreshSession).values(replaced_at=datetime.now(UTC) - timedelta(minutes=5)))
+        for row in db.scalars(select(RefreshSession).where(RefreshSession.replaced_at.is_not(None))):
+            row.replaced_at -= timedelta(minutes=5)
         db.commit()
 
     client.cookies.set("fp_refresh", stolen, path="/api/v1/auth")
@@ -135,6 +137,27 @@ def test_reusing_an_old_refresh_token_ends_the_whole_session(client):
     # The legitimate latest token was revoked too.
     client.cookies.set("fp_refresh", current, path="/api/v1/auth")
     assert client.post("/api/v1/auth/refresh").json()["error"]["code"] == "session_expired"
+
+
+def test_a_lost_refresh_answer_does_not_end_the_login(client):
+    """The server rotated the token but the browser never stored the new one (page change, restart)."""
+    verified_user(client)
+    kept = client.cookies.get("fp_refresh")
+    res = client.post("/api/v1/auth/refresh")
+    lost = res.cookies.get("fp_refresh")
+    with SessionLocal() as db:
+        db.execute(update(RefreshSession).where(RefreshSession.replaced_at.is_not(None))
+                   .values(replaced_at=datetime.now(UTC) - timedelta(minutes=20)))  # fmt: skip
+        db.commit()
+    client.cookies.clear()
+    client.cookies.set("fp_refresh", kept, path="/api/v1/auth")
+    res = client.post("/api/v1/auth/refresh")
+    assert res.status_code == 204, res.text
+    assert client.get("/api/v1/me").status_code == 200
+    # The answer that never arrived can't be used later by anyone.
+    client.cookies.clear()
+    client.cookies.set("fp_refresh", lost, path="/api/v1/auth")
+    assert client.post("/api/v1/auth/refresh").status_code == 401
 
 
 def test_refresh_race_between_tabs_is_not_treated_as_theft(client):

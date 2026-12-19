@@ -46,6 +46,7 @@ class Definition(BaseModel):
 class Issue(BaseModel):
     message: str
     node_id: str | None = None
+    kind: str = "structure"  # "settings": a step's own settings; "structure": the shape of the workflow
 
 
 class Graph:
@@ -123,17 +124,18 @@ def validate(raw: dict) -> tuple[Definition | None, list[Issue]]:
             structural.append(Issue(message=f"“{n.type}” is not a block FlowPilot knows.", node_id=n.id))
             continue
         for err in config_errors(n.type, n.config):
-            issues.append(Issue(message=f"{n.name or n.id}: {err}", node_id=n.id))
+            issues.append(Issue(message=f"{n.name or n.id}: {err}", node_id=n.id, kind="settings"))
         for f in NODE_TYPES[n.type].fields:
             if f.get("required") and not str(n.config.get(f["key"], "") or "").strip():
-                issues.append(Issue(message=f"{n.name or n.id}: fill in “{f['label']}”.", node_id=n.id))
+                issues.append(Issue(message=f"{n.name or n.id}: fill in “{f['label']}”.", node_id=n.id,
+                                    kind="missing"))  # fmt: skip
 
     for e in definition.edges:
         if e.source not in g.nodes or e.target not in g.nodes:
             structural.append(Issue(message=f"An arrow points to a step that doesn't exist ({e.source} → {e.target})."))
             continue
         src_type = NODE_TYPES.get(g.nodes[e.source].type)
-        if src_type and e.handle not in src_type.handles:
+        if src_type and e.handle not in src_type.handles_for(g.nodes[e.source].config):
             issues.append(Issue(message=f"“{g.nodes[e.source].name or e.source}” has no “{e.handle}” exit.",
                                 node_id=e.source))  # fmt: skip
         if g.nodes[e.target].type.startswith("trigger."):

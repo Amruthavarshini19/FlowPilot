@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   api,
   TERMINAL,
+  type AiStatus,
   type AlertSettings,
   type ApprovalInbox,
   type ConnectionList,
@@ -126,4 +127,14 @@ export function useInvitations(enabled: boolean) {
 export function useAlertSettings() {
   const { base } = useWs();
   return useQuery({ queryKey: ["alerts", base], queryFn: () => api<AlertSettings>(`${base}/alerts`), enabled: !!base });
+}
+
+export function useAiStatus(check = false) {
+  const { base } = useWs();
+  return useQuery({
+    queryKey: ["ai-status", base, check],
+    queryFn: () => api<AiStatus>(`${base}/ai/status${check ? "?check=true" : ""}`),
+    enabled: !!base,
+    staleTime: check ? 60_000 : 15_000,
+  });
 }

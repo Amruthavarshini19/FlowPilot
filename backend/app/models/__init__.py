@@ -13,6 +13,7 @@ from app.models.account import (
     User,
     Workspace,
 )
+from app.models.ai import AiCall
 from app.models.connection import Connection, ConnectionStatus
 from app.models.team import Approval, ApprovalStatus, Invitation
 from app.models.workflow import (
@@ -29,6 +30,7 @@ from app.models.workflow import (
 )
 
 __all__ = [
+    "AiCall",
     "Approval",
     "ApprovalStatus",
     "Invitation",

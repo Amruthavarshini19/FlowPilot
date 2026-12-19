@@ -159,6 +159,8 @@ class Run(UUIDPk, Base):
     error: Mapped[dict | None] = mapped_column(JSONType)
     needs_attention: Mapped[bool] = mapped_column(Boolean, default=False)
     attention_reason: Mapped[str | None] = mapped_column(String(300))
+    # FlowPilot AI's plain-language explanation of a failure, kept so it's asked for once.
+    explanation: Mapped[dict | None] = mapped_column(JSONType)
     next_wake_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     replay_of_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("runs.id", ondelete="SET NULL"))
     started_by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

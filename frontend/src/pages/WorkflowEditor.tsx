@@ -12,11 +12,12 @@ import {
   Play,
   Radio,
   Rocket,
+  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { Badge, Button } from "@/components/ui";
 import { FormError } from "@/components/forms";
 import { Field, visible } from "@/components/fields";
@@ -25,6 +26,7 @@ import { NodeIcon, WorkflowStatusBadge, ago, until } from "@/components/run";
 import { api, type Definition, type FlowNode, type NodeTypeInfo, type RunSummary, type WorkflowDetail } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { useNodeTypes, useWorkflow, useWs } from "@/lib/queries";
+import { handlesFor } from "@/lib/handles";
 
 // ---- Graph editing helpers -------------------------------------------------------------
 
@@ -42,7 +44,7 @@ export function insertAfter(def: Definition, sourceId: string, handle: string, t
   const node: FlowNode = { id, type: type.type, name: type.label, config: structuredClone(type.defaults) };
   const moved = def.edges.filter((e) => e.source === sourceId && e.handle === handle);
   const kept = def.edges.filter((e) => !(e.source === sourceId && e.handle === handle));
-  const firstHandle = type.handles[0];
+  const firstHandle = handlesFor(type, type.defaults)[0];
   return {
     id,
     def: {
@@ -111,6 +113,7 @@ function BlockPicker({ types, onPick, onClose }: { types: NodeTypeInfo[]; onPick
     ["Actions", types.filter((t) => t.category === "action")],
     ["Logic and timing", types.filter((t) => t.category === "logic")],
     ["Data", types.filter((t) => t.category === "data")],
+    ["FlowPilot AI", types.filter((t) => t.category === "ai")],
   ];
   return (
     <div className="modalWrap" role="dialog" aria-modal="true" aria-label="Add a step">
@@ -189,6 +192,8 @@ export function WorkflowEditor() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { base, canEdit } = useWs();
+  const location = useLocation();
+  const [aiNotes, setAiNotes] = useState<string[] | null>(() => (location.state as { aiNotes?: string[] } | null)?.aiNotes ?? null);
   const wf = useWorkflow(workflowId);
   const nodeTypes = useNodeTypes();
   const types = useMemo(() => Object.fromEntries((nodeTypes.data ?? []).map((t) => [t.type, t])), [nodeTypes.data]);
@@ -383,6 +388,24 @@ export function WorkflowEditor() {
 
       <div className="editorBody">
         <section className="flowColumn">
+          {aiNotes && (
+            <div className="aiNotes" role="status">
+              <Sparkles />
+              <div>
+                <b>Drafted by FlowPilot AI. Check each step before you publish.</b>
+                {aiNotes.length > 0 && (
+                  <ul>
+                    {aiNotes.map((n) => (
+                      <li key={n}>{n}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <Button variant="ghost" onClick={() => setAiNotes(null)} aria-label="Dismiss">
+                <X />
+              </Button>
+            </div>
+          )}
           {w.issues.length > 0 && (
             <div className="issueBox">
               <b>

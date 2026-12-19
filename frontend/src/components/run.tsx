@@ -16,6 +16,9 @@ import {
   RefreshCcw,
   Repeat,
   Timer,
+  ScanText,
+  AlignLeft,
+  Tags,
   Webhook,
   X,
 } from "lucide-react";
@@ -116,6 +119,12 @@ export function NodeIcon({ icon }: { icon: string }) {
       return <BrandLogo name="Slack" />;
     case "approval":
       return <ShieldCheck />;
+    case "tags":
+      return <Tags />;
+    case "text":
+      return <AlignLeft />;
+    case "scan":
+      return <ScanText />;
     default:
       return <Timer />;
   }
@@ -134,6 +143,9 @@ export const HANDLE_LABEL: Record<string, string> = {
   approved: "Approved",
   rejected: "Rejected",
   expired: "No decision",
+  needs_review: "Needs review",
+  complete: "All found",
+  incomplete: "Something missing",
 };
 
 export function duration(ms: number | null | undefined): string {

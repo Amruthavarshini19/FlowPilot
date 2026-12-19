@@ -39,6 +39,8 @@ class RunContext:
     tester_email: str | None
     workspace_id: str
     now: datetime = field(default_factory=lambda: datetime.now(UTC))
+    run_id: str | None = None
+    node_id: str | None = None
 
 
 @dataclass
@@ -62,10 +64,12 @@ def _field(key: str, label: str, kind: str, **extra) -> dict:
 class NodeType:
     type: ClassVar[str]
     label: ClassVar[str]
-    category: ClassVar[Literal["trigger", "action", "logic", "data"]]
+    category: ClassVar[Literal["trigger", "action", "logic", "data", "ai"]]
     description: ClassVar[str]
     icon: ClassVar[str]
     handles: ClassVar[list[str]] = ["next"]
+    # Exits that depend on the settings (AI classify: one per label). {"from": <config key>, "extra": [...]}
+    dynamic_handles: ClassVar[dict | None] = None
     fields: ClassVar[list[dict]] = []
     Config: ClassVar[type[BaseModel]]
     side_effect: ClassVar[bool] = False  # sends something to the outside world
@@ -80,9 +84,15 @@ class NodeType:
             "description": cls.description,
             "icon": cls.icon,
             "handles": cls.handles,
+            "dynamic_handles": cls.dynamic_handles,
             "fields": cls.fields,
             "defaults": cls.Config().model_dump(mode="json"),
         }
+
+    @classmethod
+    def handles_for(cls, config: dict | None) -> list[str]:
+        """The exits this step has with these settings."""
+        return cls.handles
 
     @classmethod
     def parse_config(cls, raw: dict) -> BaseModel:
@@ -770,10 +780,11 @@ NODE_TYPES: dict[str, type[NodeType]] = {
 
 
 def _register_integrations() -> None:
+    from app.engine.ai_nodes import AI_NODES
     from app.engine.integrations import INTEGRATION_NODES
     from app.engine.sheets import SHEETS_NODES
 
-    for n in [*SHEETS_NODES, *INTEGRATION_NODES]:
+    for n in [*SHEETS_NODES, *INTEGRATION_NODES, *AI_NODES]:
         NODE_TYPES[n.type] = n
 
 

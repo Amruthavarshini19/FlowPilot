@@ -30,7 +30,8 @@ import {
 import "@xyflow/react/dist/style.css";
 import "./canvas.css"; // after React Flow's own styles, so ours win
 import { AlertTriangle, Plus } from "lucide-react";
-import { HANDLE_LABEL, NodeIcon } from "@/components/run";
+import { NodeIcon } from "@/components/run";
+import { handleLabel, handlesFor } from "@/lib/handles";
 import type { Definition, FlowEdge, NodeTypeInfo } from "@/lib/api";
 
 export const NODE_W = 240;
@@ -98,6 +99,7 @@ type BoxData = {
   icon: string;
   category: string;
   handles: string[];
+  handleNames: Record<string, string>;
   isTrigger: boolean;
   issues: number;
   status?: StepStatus;
@@ -127,13 +129,13 @@ const Box = memo(function Box({ data, selected }: NodeProps<Node<BoxData>>) {
         return (
           <div key={h}>
             <Handle id={h} type="source" position={Position.Bottom} className="canvasHandle" style={{ left }} />
-            {many && <span className="handleLabel" style={{ left }}>{HANDLE_LABEL[h] ?? h}</span>}
+            {many && <span className="handleLabel" style={{ left }}>{data.handleNames[h] ?? h}</span>}
             {data.onAdd && (
               <button
                 type="button"
                 className="nodrag canvasAdd"
                 style={{ left }}
-                aria-label={`Add a step after “${data.name}”${many ? ` (${HANDLE_LABEL[h] ?? h})` : ""}`}
+                aria-label={`Add a step after “${data.name}”${many ? ` (${data.handleNames[h] ?? h})` : ""}`}
                 title="Add a step here"
                 onClick={(e) => {
                   e.stopPropagation();
@@ -217,7 +219,8 @@ export function FlowCanvas({ def, types, selected, onSelect, issuesFor, edit, st
             typeLabel: t?.label ?? n.type,
             icon: t?.icon ?? "",
             category: t?.category ?? "action",
-            handles: t?.handles ?? ["next"],
+            handles: handlesFor(t, n.config),
+            handleNames: Object.fromEntries(handlesFor(t, n.config).map((h) => [h, handleLabel(h, t, n.config)])),
             isTrigger: n.type.startsWith("trigger."),
             issues: (JSON.parse(issueCounts) as number[])[def.nodes.indexOf(n)] ?? 0,
             status: status?.[n.id],

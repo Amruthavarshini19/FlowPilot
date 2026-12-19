@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { Check, KeyRound, Plus, RefreshCcw, ShieldCheck, Trash2 } from "lucide-react";
+import { Check, KeyRound, Plus, RefreshCcw, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { Badge, BrandLogo, Button, type BrandName } from "@/components/ui";
 import { FormError } from "@/components/forms";
 import { ago } from "@/components/run";
 import { api, type ConnectionInfo } from "@/lib/api";
-import { useConnections, useWs } from "@/lib/queries";
+import { useAiStatus, useConnections, useWs } from "@/lib/queries";
 
 const LATER: BrandName[] = ["WhatsApp", "Razorpay", "Zoho", "Tally", "Shopify", "Paytm"];
 
@@ -155,6 +155,9 @@ export function Connections() {
         {isAdmin ? <SecretForm /> : secretItems.length === 0 && <p className="emptyNote">No secrets yet. Admins can add them.</p>}
       </div>
 
+      <h2 className="sectionLabel">FlowPilot AI</h2>
+      <AiCard />
+
       <h2 className="sectionLabel">Coming later</h2>
       <div className="integrationGrid muted">
         {LATER.map((n) => (
@@ -169,6 +172,44 @@ export function Connections() {
         ))}
       </div>
     </>
+  );
+}
+
+/** The AI provider (Groq) is set up by whoever runs FlowPilot; this shows whether it works and this month's use. */
+function AiCard() {
+  const [check, setCheck] = useState(false);
+  const status = useAiStatus(check);
+  const s = status.data;
+  const c = s?.check;
+  const ok = c ? c.ok : s?.configured;
+  return (
+    <div className="integrationGrid">
+      <article className="panel connectionCard">
+        <span className="iconTile">
+          <Sparkles />
+        </span>
+        <div>
+          <h3>FlowPilot AI{c?.model || s?.model ? ` · ${c?.model ?? s?.model}` : ""}</h3>
+          <p>
+            {!s ? "Checking…" : c ? c.message : s.configured ? "Generate workflows, classify, summarise, extract and explain failures." : "Not set up: GROQ_API_KEY is missing on the server."}
+          </p>
+          {s && (
+            <div className="aiUsage">
+              <meter min={0} max={s.limit || 1} value={s.used} low={(s.limit || 1) * 0.7} high={(s.limit || 1) * 0.9} optimum={0} />
+              <span>
+                {s.used.toLocaleString("en-IN")} of {s.limit.toLocaleString("en-IN")} AI calls this month
+              </span>
+            </div>
+          )}
+        </div>
+        <Badge tone={ok ? "success" : s ? "error" : "neutral"}>{ok ? "Ready" : s ? "Not working" : "…"}</Badge>
+        <div className="cardActions">
+          <Button variant="ghost" onClick={() => (check ? status.refetch() : setCheck(true))} disabled={status.isFetching} aria-label="Check the AI connection">
+            <RefreshCcw />
+          </Button>
+        </div>
+      </article>
+    </div>
   );
 }
 

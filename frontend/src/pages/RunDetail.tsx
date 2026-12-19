@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { AlertTriangle, ArrowRight, Ban, Check, ChevronDown, RefreshCcw, Sparkles, Workflow } from "lucide-react";
+import { AlertTriangle, ArrowRight, Ban, Check, ChevronDown, RefreshCcw, Sparkles, Wand2, Workflow } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Badge, Button, IconTile } from "@/components/ui";
 import { FormError } from "@/components/forms";
-import { HANDLE_LABEL, Json, RunStatusBadge, StatusIcon, TRIGGER_LABEL, ago, duration, until } from "@/components/run";
-import { api, TERMINAL, type RunDetail as Run, type RunSummary, type StepRecord } from "@/lib/api";
+import { Json, RunStatusBadge, StatusIcon, TRIGGER_LABEL, ago, duration, until } from "@/components/run";
+import { api, TERMINAL, type Explanation, type RunDetail as Run, type RunSummary, type StepRecord } from "@/lib/api";
+import { handleLabel } from "@/lib/handles";
 import { formatDateTime } from "@/lib/format";
 import { useNodeTypes, useRun, useWs } from "@/lib/queries";
 import { FlowCanvas, type StepStatus } from "@/components/canvas";
@@ -48,7 +49,7 @@ function StepCard({ step, open, onToggle }: { step: StepRecord; open: boolean; o
               : step.status === "waiting" && step.next_attempt_at
                 ? `Waiting until ${formatDateTime(step.next_attempt_at)}`
                 : step.handle && step.handle !== "next"
-                  ? `Went down “${HANDLE_LABEL[step.handle] ?? step.handle}”`
+                  ? `Went down “${handleLabel(step.handle)}”`
                   : step.attempts.length > 1
                     ? `${step.attempts.length} attempts`
                     : step.node_type.replace(/^\w+\./, "").replace(/_/g, " ")}
@@ -57,6 +58,7 @@ function StepCard({ step, open, onToggle }: { step: StepRecord; open: boolean; o
         <small>{duration(step.duration_ms)}</small>
         <ChevronDown className="chev" />
       </button>
+      {step.status === "succeeded" && <AiStepSummary step={step} />}
       {failed && step.error && (
         <div className="stepError">
           <code>{step.error.code}</code>
@@ -89,6 +91,185 @@ function StepCard({ step, open, onToggle }: { step: StepRecord; open: boolean; o
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+
+function show(v: unknown): string {
+  if (v === null || v === undefined || v === "") return "(empty)";
+  return typeof v === "string" ? v : JSON.stringify(v);
+}
+
+/** What an AI step decided, readable without opening the JSON (research UC-01: class badge and confidence). */
+function AiStepSummary({ step }: { step: StepRecord }) {
+  const o = (step.output ?? {}) as Record<string, unknown>;
+  if (step.node_type === "ai.classify" && o.label !== undefined) {
+    const conf = Number(o.confidence ?? 0);
+    return (
+      <div className="aiResult">
+        <Badge tone={o.needs_review ? "warning" : "info"}>{String(o.label ?? "No label")}</Badge>
+        <span className={`confidence ${conf >= 85 ? "high" : conf >= Number(o.threshold ?? 70) ? "ok" : "low"}`}>{conf}% sure</span>
+        {o.urgency === "high" && <Badge tone="error">Urgent</Badge>}
+        {o.needs_review ? <small>Below {String(o.threshold)}%: sent to Needs review instead of guessing.</small> : null}
+        {o.reason ? <p>{String(o.reason)}</p> : null}
+      </div>
+    );
+  }
+  if (step.node_type === "ai.summarize" && typeof o.summary === "string") {
+    const original = String((step.input as Record<string, unknown> | null)?.text ?? "");
+    return (
+      <div className="aiResult sideBySide">
+        <div>
+          <label>Original</label>
+          <p>{original.length > 600 ? original.slice(0, 600) + "…" : original}</p>
+        </div>
+        <div>
+          <label>AI summary{o.detected_language ? ` · from ${String(o.detected_language)}` : ""}</label>
+          <p>{o.summary}</p>
+          {Array.isArray(o.bullets) && o.bullets.length > 0 && (
+            <ul>
+              {(o.bullets as string[]).map((b) => (
+                <li key={b}>{b}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    );
+  }
+  if (step.node_type === "ai.extract" && o.fields && typeof o.fields === "object") {
+    const conf = (o.confidence ?? {}) as Record<string, number>;
+    const missing = (o.missing ?? []) as string[];
+    return (
+      <div className="aiResult">
+        <table className="extractTable">
+          <tbody>
+            {Object.entries(o.fields as Record<string, unknown>).map(([k, v]) => (
+              <tr key={k} className={missing.includes(k) ? "missing" : ""}>
+                <th>{k}</th>
+                <td>{missing.includes(k) ? "Not found" : show(v)}</td>
+                <td>{missing.includes(k) ? "" : `${conf[k] ?? 0}%`}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+  return null;
+}
+
+function valueText(v: unknown): string {
+  if (Array.isArray(v)) return v.map((p) => (p && typeof p === "object" ? Object.values(p).join(" → ") : String(p))).join(", ");
+  return show(v);
+}
+
+/** “Why did this fail?”: FlowPilot AI's plain-language cause and fix; a suggested change applies only on a click. */
+function ExplainPanel({ run }: { run: Run }) {
+  const { base, canEdit } = useWs();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const [confirming, setConfirming] = useState(false);
+  const explain = useMutation({
+    mutationFn: (refresh: boolean) => api<Explanation>(`${base}/runs/${run.short_id}/explain`, { method: "POST", body: { refresh } }),
+    onSuccess: (data) => qc.setQueryData(["run", base, run.short_id], (old: Run | undefined) => (old ? { ...old, explanation: data } : old)),
+  });
+  const apply = useMutation({
+    mutationFn: () => api<RunSummary>(`${base}/runs/${run.short_id}/apply-fix`, { method: "POST" }),
+    onSuccess: (data) => {
+      qc.invalidateQueries({ queryKey: ["runs"] });
+      qc.invalidateQueries({ queryKey: ["run-counts"] });
+      qc.invalidateQueries({ queryKey: ["workflow"] });
+      navigate(`/runs/${data.short_id}`);
+    },
+  });
+  const ex = explain.data ?? run.explanation;
+  const failed = ["failed", "unknown"].includes(run.status) || run.needs_attention;
+  if (!failed) return null;
+
+  if (!ex)
+    return (
+      <div className="aiExplain">
+        <div>
+          <IconTile>
+            <Sparkles />
+          </IconTile>
+          <span>
+            <b>Why did this fail?</b>
+            <small>FlowPilot AI reads the failed step and explains it in plain words.</small>
+          </span>
+        </div>
+        {explain.isPending && <p className="aiThinking">Reading the failed step…</p>}
+        <FormError error={explain.error} />
+        <div>
+          <Button onClick={() => explain.mutate(false)} disabled={explain.isPending}>
+            <Sparkles /> {explain.isPending ? "Thinking…" : "Explain this failure"}
+          </Button>
+        </div>
+      </div>
+    );
+
+  return (
+    <div className="aiExplain">
+      <div>
+        <IconTile>
+          <Sparkles />
+        </IconTile>
+        <span>
+          <b>Why did this fail?</b>
+          <small>
+            {ex.category_label}
+            {ex.step ? ` · step “${ex.step.name}”` : ""}
+          </small>
+        </span>
+      </div>
+      <h3>What happened</h3>
+      <p>{ex.cause}</p>
+      <h3>What to do</h3>
+      <p>{ex.fix}</p>
+      <p className="aiNote">{ex.retry_will_help ? "Replaying with the same input may work once the cause is fixed or has passed." : "Replaying the same input won't help until the cause is fixed."}</p>
+      {ex.change && !ex.applied && (
+        <div className="fixBox">
+          <b>
+            Suggested change to “{ex.change.step_name}”: {ex.change.field_label}
+          </b>
+          <div className="fixDiff">
+            <del>{valueText(ex.change.old)}</del>
+            <ins>{valueText(ex.change.new)}</ins>
+          </div>
+          {ex.change.why && <small>{ex.change.why}</small>}
+          {canEdit &&
+            (confirming ? (
+              <div className="fixConfirm">
+                <span>This publishes a new version with only this change, then replays this run with the same input.</span>
+                <Button variant="ghost" onClick={() => setConfirming(false)} disabled={apply.isPending}>
+                  Cancel
+                </Button>
+                <Button onClick={() => apply.mutate()} disabled={apply.isPending}>
+                  <Wand2 /> {apply.isPending ? "Applying…" : "Apply and replay"}
+                </Button>
+              </div>
+            ) : (
+              <Button onClick={() => setConfirming(true)}>
+                <Wand2 /> Apply fix and replay
+              </Button>
+            ))}
+          <FormError error={apply.error} />
+        </div>
+      )}
+      {ex.applied && (
+        <p className="aiNote">
+          Fix applied by {ex.applied.by}; replayed as <Link to={`/runs/${ex.applied.new_run}`}>{ex.applied.new_run}</Link>.
+        </p>
+      )}
+      <div>
+        <Button variant="ghost" onClick={() => explain.mutate(true)} disabled={explain.isPending}>
+          <RefreshCcw /> {explain.isPending ? "Thinking…" : "Explain again"}
+        </Button>
+      </div>
+      <FormError error={explain.error} />
+      <small className="aiFoot">FlowPilot AI can be wrong. Nothing changes unless you click.</small>
     </div>
   );
 }
@@ -221,18 +402,7 @@ export function RunDetail() {
           {r.status === "queued" && <p className="emptyNote">Waiting for a worker to pick this run up…</p>}
         </section>
         <section className="runInspector">
-          <div className="aiExplain muted">
-            <div>
-              <IconTile>
-                <Sparkles />
-              </IconTile>
-              <span>
-                <b>Why did this fail?</b>
-                <small>Plain-language explanations from FlowPilot AI arrive in Phase 5.</small>
-              </span>
-              <span className="soon">Soon</span>
-            </div>
-          </div>
+          <ExplainPanel run={r} />
           <article className="panel logPanel">
             <div className="panelHead padded">
               <div>

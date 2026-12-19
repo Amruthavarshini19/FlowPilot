@@ -147,10 +147,11 @@ export type FieldSpec = {
 export type NodeTypeInfo = {
   type: string;
   label: string;
-  category: "trigger" | "action" | "logic" | "data";
+  category: "trigger" | "action" | "logic" | "data" | "ai";
   description: string;
   icon: string;
   handles: string[];
+  dynamic_handles?: { from: string; extra: string[] } | null;
   fields: FieldSpec[];
   defaults: Record<string, unknown>;
 };
@@ -158,7 +159,7 @@ export type NodeTypeInfo = {
 export type FlowNode = { id: string; type: string; name: string; config: Record<string, unknown>; position?: { x: number; y: number } | null };
 export type FlowEdge = { source: string; target: string; handle: string };
 export type Definition = { nodes: FlowNode[]; edges: FlowEdge[] };
-export type Issue = { message: string; node_id: string | null };
+export type Issue = { message: string; node_id: string | null; kind?: "structure" | "settings" | "missing" };
 
 export type WorkflowSummary = {
   id: string;
@@ -241,7 +242,20 @@ export type StepRecord = {
   duration_ms: number | null;
 };
 
-export type RunDetail = RunSummary & { input: Record<string, unknown>; definition: Definition; steps: StepRecord[] };
+export type FixChange = { node_id: string; step_name: string; field: string; field_label: string; old: unknown; new: unknown; why: string };
+export type Explanation = {
+  cause: string;
+  fix: string;
+  category: string;
+  category_label: string;
+  retry_will_help: boolean;
+  change: FixChange | null;
+  step: { id: string; name: string } | null;
+  model?: string;
+  applied?: { by: string; new_run: string };
+};
+export type AiStatus = { used: number; limit: number; configured: boolean; model: string; check?: { configured: boolean; ok: boolean; message: string; model?: string } };
+export type RunDetail = RunSummary & { input: Record<string, unknown>; definition: Definition; steps: StepRecord[]; explanation: Explanation | null };
 export type RunPage = { items: RunSummary[]; next_before: string | null };
 
 export type Stats = {

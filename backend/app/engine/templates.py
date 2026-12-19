@@ -120,6 +120,125 @@ TEMPLATES: list[dict] = [
         },
     },
     {
+        "key": "enquiry_router_ai",
+        "name": "Enquiry router with AI",
+        "category": "Sales and leads",
+        "use_case": "UC-01",
+        "description": "FlowPilot AI reads each website enquiry and sorts it into sales, support, partnership or "
+        "spam. Sales leads reach you with a two-line summary; anything the AI isn't sure about (under 70% "
+        "confidence) goes to you for review instead of guessing.",
+        "apps": ["Webhook", "FlowPilot AI", "Email"],
+        "goals": ["enquiries_leads", "support_tickets"],
+        "needs": ["ai"],
+        "sample_input": {
+            "name": "Kavya Nair",
+            "email": "kavya@example.com",
+            "phone": "98765 43210",
+            "message": "Hi, we need 40 cotton kurtas in mixed sizes for a college event on 28 Dec. "
+            "Can you share prices and whether you can deliver to Kochi by then?",
+        },  # fmt: skip
+        "definition": {
+            "nodes": [
+                _n("enquiry", "trigger.webhook", "Enquiry form submitted"),
+                _n(
+                    "has_contact",
+                    "logic.filter",
+                    "Has an email or phone?",
+                    match="any",
+                    rules=[
+                        {"left": "{{ trigger.body.email }}", "operator": "is_not_empty", "right": ""},
+                        {"left": "{{ trigger.body.phone }}", "operator": "is_not_empty", "right": ""},
+                    ],
+                    stop_reason="Enquiry had no email or phone, so nobody can reply.",
+                ),  # fmt: skip
+                _n(
+                    "sort",
+                    "ai.classify",
+                    "AI: what kind of enquiry?",
+                    text="{{ trigger.body.message }}",
+                    labels=[
+                        {"key": "Sales", "value": "Wants to buy, asks for prices, a quote, bulk order or availability"},
+                        {"key": "Support", "value": "Already a customer: a problem with an order, delivery, refund"},
+                        {
+                            "key": "Partnership",
+                            "value": "Wants to work with us: reseller, collaboration, supplier, influencer",
+                        },
+                        {"key": "Spam", "value": "Ads, SEO offers, scams, or nothing to do with our business"},
+                    ],
+                    min_confidence=70,
+                ),  # fmt: skip
+                _n(
+                    "brief",
+                    "ai.summarize",
+                    "AI: two-line summary",
+                    text="{{ trigger.body.message }}",
+                    style="two_lines",
+                    max_words=40,
+                    instructions="What they want, how many, and by when.",
+                ),  # fmt: skip
+                _n(
+                    "tell_sales",
+                    "action.email",
+                    "Tell me about the lead",
+                    to=OWNER,
+                    subject="New sales lead: {{ trigger.body.name | default('Someone', true) }}"
+                    "{{ ' (urgent)' if steps.sort.urgency == 'high' else '' }}",
+                    body="{{ steps.brief.summary }}\n\n"
+                    "Name: {{ trigger.body.name }}\nPhone: {{ trigger.body.phone | phone_in }}\n"
+                    "Email: {{ trigger.body.email }}\n\nTheir message:\n{{ trigger.body.message }}\n\n"
+                    "FlowPilot AI: Sales, {{ steps.sort.confidence }}% sure. {{ steps.sort.reason }}",
+                ),  # fmt: skip
+                _n(
+                    "tell_support",
+                    "action.email",
+                    "Forward to support",
+                    to=OWNER,
+                    subject="Support request from {{ trigger.body.name | default('a customer', true) }}",
+                    reply_to="{{ trigger.body.email }}",
+                    body="{{ trigger.body.name }} ({{ trigger.body.phone | phone_in }}, {{ trigger.body.email }}) "
+                    "wrote:\n\n{{ trigger.body.message }}\n\nUrgency (FlowPilot AI): {{ steps.sort.urgency }}",
+                ),  # fmt: skip
+                _n(
+                    "tell_partner",
+                    "action.email",
+                    "Tell me about the partnership",
+                    to=OWNER,
+                    subject="Partnership enquiry from {{ trigger.body.name | default('someone', true) }}",
+                    reply_to="{{ trigger.body.email }}",
+                    body="{{ trigger.body.name }} ({{ trigger.body.email }}) wrote:\n\n{{ trigger.body.message }}",
+                ),  # fmt: skip
+                _n(
+                    "spam",
+                    "data.set",
+                    "Log it as spam and stop",
+                    fields=[{"key": "spam_reason", "value": "{{ steps.sort.reason }}"}],
+                ),  # fmt: skip
+                _n(
+                    "review",
+                    "action.email",
+                    "Ask me to sort it",
+                    to=OWNER,
+                    subject="Needs review: enquiry from {{ trigger.body.name | default('someone', true) }}",
+                    reply_to="{{ trigger.body.email }}",
+                    body="FlowPilot AI wasn't sure about this one. Best guess: {{ steps.sort.label }} "
+                    "({{ steps.sort.confidence }}% sure). {{ steps.sort.reason }}\n\n"
+                    "{{ trigger.body.name }} ({{ trigger.body.phone | phone_in }}, {{ trigger.body.email }}) wrote:"
+                    "\n\n{{ trigger.body.message }}",
+                ),  # fmt: skip
+            ],
+            "edges": [
+                _e("enquiry", "has_contact"),
+                _e("has_contact", "sort"),
+                _e("sort", "brief", "sales"),
+                _e("brief", "tell_sales"),
+                _e("sort", "tell_support", "support"),
+                _e("sort", "tell_partner", "partnership"),
+                _e("sort", "spam", "spam"),
+                _e("sort", "review", "needs_review"),
+            ],
+        },
+    },
+    {
         "key": "payment_receipt",
         "name": "Payment received → receipt",
         "category": "Finance",

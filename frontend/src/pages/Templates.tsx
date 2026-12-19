@@ -4,7 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { Badge, Button } from "@/components/ui";
 import { FormError } from "@/components/forms";
-import { HANDLE_LABEL, NodeIcon } from "@/components/run";
+import { NodeIcon } from "@/components/run";
+import { handleLabel } from "@/lib/handles";
 import { api, type NodeTypeInfo, type Template, type Workspace } from "@/lib/api";
 import { useNodeTypes, useTemplates, useWs } from "@/lib/queries";
 import { useCreateWorkflow } from "./Workflows";
@@ -41,7 +42,7 @@ function TemplatePreview({ t, types, onClose }: { t: Template; types: Record<str
         <div className="flowList compact">
           {orderedSteps(t).map(({ node, via, depth }) => (
             <div key={node.id} className="flowRow" style={{ marginLeft: depth * 28 }}>
-              {via && <span className="branchLabel">{HANDLE_LABEL[via] ?? via}</span>}
+              {via && <span className="branchLabel">{handleLabel(via)}</span>}
               <div className={`stepNode cat-${types[node.type]?.category ?? "action"}`}>
                 <span className="nodeIcon">
                   <NodeIcon icon={types[node.type]?.icon ?? ""} />
@@ -54,6 +55,7 @@ function TemplatePreview({ t, types, onClose }: { t: Template; types: Record<str
             </div>
           ))}
         </div>
+        {t.needs?.includes("ai") && <p className="pageNote">Uses FlowPilot AI: each enquiry is one AI call (two for sales leads) from your monthly allowance.</p>}
         {t.needs?.includes("google") && <p className="pageNote">Needs a connected Google account (Connections page) and the link to your sheet.</p>}
         <FormError error={create.error} />
         <div className="formActions">

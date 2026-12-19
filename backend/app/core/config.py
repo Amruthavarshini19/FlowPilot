@@ -48,7 +48,13 @@ class Settings(BaseSettings):
     slack_api_base: str = "https://hooks.slack.com"  # tests point this at a local stand-in
 
     groq_api_key: SecretStr | None = None
+    groq_base_url: str = "https://api.groq.com/openai/v1"  # tests point this at a local stand-in
+    # The main model. If Groq retires it, FlowPilot picks the best available one from GROQ_FALLBACK_MODELS.
     groq_model: str = "llama-3.3-70b-versatile"
+    groq_fallback_models: list[str] = Field(default_factory=lambda: [
+        "openai/gpt-oss-120b", "llama-3.3-70b-versatile", "moonshotai/kimi-k2-instruct",
+        "meta-llama/llama-4-maverick-17b-128e-instruct", "openai/gpt-oss-20b", "llama-3.1-8b-instant",
+    ])  # fmt: skip
 
     @property
     def is_production(self) -> bool:

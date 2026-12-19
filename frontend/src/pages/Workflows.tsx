@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { FileUp, LayoutTemplate, Plus, Workflow as WorkflowIcon, X } from "lucide-react";
+import { FileUp, LayoutTemplate, Plus, Sparkles, Workflow as WorkflowIcon, X } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Badge, Button, IconTile } from "@/components/ui";
@@ -21,6 +21,56 @@ export function useCreateWorkflow() {
       navigate(`/workflows/${wf.id}`);
     },
   });
+}
+
+const EXAMPLES = [
+  "When my website form sends an enquiry, sort it into sales, support or spam with AI and email me sales leads with a short summary",
+  "Every morning at 9, read yesterday's orders from my Google Sheet and email me a summary",
+  "When a refund request comes in, ask my manager to approve it, then email the customer",
+];
+
+/** Describe it in a sentence; FlowPilot AI drafts the steps (validated against the real blocks) for you to review. */
+function DescribeIt() {
+  const { base } = useWs();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const [prompt, setPrompt] = useState("");
+  const gen = useMutation({
+    mutationFn: (p: string) => api<{ workflow: WorkflowDetail; notes: string[] }>(`${base}/ai/generate`, { method: "POST", body: { prompt: p } }),
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ["workflows"] });
+      navigate(`/workflows/${res.workflow.id}`, { state: { aiNotes: res.notes, aiPrompt: prompt } });
+    },
+  });
+  return (
+    <form
+      className="aiCompose"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (prompt.trim().length >= 8) gen.mutate(prompt.trim());
+      }}
+    >
+      <label htmlFor="ai-prompt">
+        <Sparkles /> Describe what you want to automate
+      </label>
+      <textarea id="ai-prompt" value={prompt} maxLength={2000} disabled={gen.isPending} onChange={(e) => setPrompt(e.target.value)}
+        placeholder="When someone fills my enquiry form, sort it with AI and email me the sales leads…" /> {/* prettier-ignore */}
+      <div className="row">
+        {!prompt &&
+          EXAMPLES.map((ex) => (
+            <button type="button" key={ex} className="chip" onClick={() => setPrompt(ex)}>
+              {ex.length > 52 ? ex.slice(0, 50) + "…" : ex}
+            </button>
+          ))}
+        <Button type="submit" disabled={gen.isPending || prompt.trim().length < 8}>
+          <Sparkles /> {gen.isPending ? "Drafting…" : "Draft it with AI"}
+        </Button>
+      </div>
+      {gen.isPending && <small>FlowPilot AI is drafting the steps and checking them against the blocks FlowPilot has. This takes a few seconds.</small>}
+      <FormError error={gen.error} />
+      {!gen.isPending && !gen.error && <small>You'll review every step before anything runs. Nothing is published until you click Publish.</small>}
+    </form>
+  );
 }
 
 function NewWorkflowDialog({ onClose }: { onClose: () => void }) {
@@ -47,7 +97,8 @@ function NewWorkflowDialog({ onClose }: { onClose: () => void }) {
           <X />
         </button>
         <h2>New workflow</h2>
-        <p>Start from a ready-made template, a blank canvas, or a workflow you exported earlier.</p>
+        <DescribeIt />
+        <p>Or start from a ready-made template, a blank canvas, or a workflow you exported earlier.</p>
         <div className="choiceGrid three">
           <button onClick={() => navigate("/templates")}>
             <IconTile>

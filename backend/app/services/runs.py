@@ -210,6 +210,7 @@ def run_detail(db: Session, run: Run) -> dict:
         **run_summary(run, wf.name if wf else ""),
         "input": run.input,
         "definition": run.definition,
+        "explanation": run.explanation,
         "steps": [
             {
                 "id": s.id,
