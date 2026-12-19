@@ -12,7 +12,7 @@ import { nextPathFor } from "./routing";
 export function Login() {
   const navigate = useNavigate();
   const setMe = useSetMe();
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => new URLSearchParams(window.location.search).get("email") ?? "");
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(true);
 

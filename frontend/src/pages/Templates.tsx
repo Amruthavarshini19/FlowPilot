@@ -28,6 +28,7 @@ export function orderedSteps(t: { definition: Template["definition"] }) {
 
 function TemplatePreview({ t, types, onClose }: { t: Template; types: Record<string, NodeTypeInfo>; onClose: () => void }) {
   const create = useCreateWorkflow();
+  const { canEdit } = useWs();
   return (
     <div className="modalWrap" role="dialog" aria-modal="true" aria-label={t.name}>
       <div className="modal wide left">
@@ -59,9 +60,13 @@ function TemplatePreview({ t, types, onClose }: { t: Template; types: Record<str
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={() => create.mutate({ template_key: t.key })} disabled={create.isPending}>
-            {create.isPending ? "Creating…" : "Use this template"} <ArrowRight />
-          </Button>
+          {canEdit ? (
+            <Button onClick={() => create.mutate({ template_key: t.key })} disabled={create.isPending}>
+              {create.isPending ? "Creating…" : "Use this template"} <ArrowRight />
+            </Button>
+          ) : (
+            <small>Viewers can browse templates; an editor or admin can use them.</small>
+          )}
         </div>
       </div>
     </div>

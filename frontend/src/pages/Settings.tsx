@@ -3,7 +3,9 @@ import { Check } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui";
 import { FieldError, FormError } from "@/components/forms";
-import { ApiError, api, type Me, type Workspace } from "@/lib/api";
+import { ApiError, api, type AlertSettings, type Me, type Workspace } from "@/lib/api";
+import { useAlertSettings, useConnections, useWs } from "@/lib/queries";
+import { useNavigate } from "react-router-dom";
 import { useMe, useSetMe, useWorkspace } from "@/lib/session";
 
 const TIMEZONES = [
@@ -15,9 +17,9 @@ const TIMEZONES = [
   ["UTC", "Coordinated Universal Time (UTC)"],
 ] as const;
 
-const TABS = ["Profile", "Workspace", "API keys & secrets", "Notifications", "Security"] as const;
+const TABS = ["Profile", "Workspace", "Failure alerts", "API keys & secrets", "Security"] as const;
 type Tab = (typeof TABS)[number];
-const READY: Tab[] = ["Profile", "Workspace"];
+const READY: Tab[] = ["Profile", "Workspace", "Failure alerts", "API keys & secrets"];
 
 function Saved({ show }: { show: boolean }) {
   return show ? (
@@ -166,6 +168,8 @@ export function Settings() {
         </div>
         {tab === "Profile" && <ProfileForm />}
         {tab === "Workspace" && <WorkspaceForm />}
+        {tab === "Failure alerts" && <AlertsForm />}
+        {tab === "API keys & secrets" && <SecretsPointer />}
         {!READY.includes(tab) && (
           <article className="panel settingsForm">
             <h2>{tab}</h2>
@@ -174,5 +178,61 @@ export function Settings() {
         )}
       </div>
     </>
+  );
+}
+
+function AlertsForm() {
+  const { base, isAdmin } = useWs();
+  const qc = useQueryClient();
+  const current = useAlertSettings();
+  const slack = (useConnections().data?.items ?? []).filter((c) => c.provider === "slack");
+  const [form, setForm] = useState<AlertSettings | null>(null);
+  const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    if (current.data && !form) setForm(current.data);
+  }, [current.data, form]);
+  const save = useMutation({
+    mutationFn: () => api<AlertSettings>(`${base}/alerts`, { method: "PUT", body: form }),
+    onSuccess: (data) => {
+      qc.setQueryData(["alerts", base], data);
+      setSaved(true);
+    },
+  });
+  if (!form) return <article className="panel settingsForm">Loading…</article>;
+  return (
+    <form className="panel settingsForm" onSubmit={(e) => { e.preventDefault(); setSaved(false); save.mutate(); }}>
+      <h2>Failure alerts</h2>
+      <p>When a run fails, has an unknown outcome or needs attention, FlowPilot tells you here. At most one alert per workflow every 10 minutes, so a burst of failures doesn't flood you.</p>
+      <label className="checkbox">
+        <input type="checkbox" checked={form.email_admins} disabled={!isAdmin} onChange={(e) => setForm({ ...form, email_admins: e.target.checked })} />
+        Email every admin of this workspace
+      </label>
+      <label htmlFor="alert-slack">Also post to Slack</label>
+      <select id="alert-slack" value={form.slack_connection_id ?? ""} disabled={!isAdmin} onChange={(e) => setForm({ ...form, slack_connection_id: e.target.value || null })}>
+        <option value="">Don't post to Slack</option>
+        {slack.map((c) => <option key={c.id} value={c.id}>{c.account}{c.status === "broken" ? " (needs reconnecting)" : ""}</option>)}
+      </select>
+      {slack.length === 0 && <small>Connect a Slack channel on the Connections page to use it here.</small>}
+      <FormError error={save.error} />
+      {isAdmin ? (
+        <div className="formActions">
+          <Button type="submit" disabled={save.isPending}>{save.isPending ? "Saving…" : "Save"}</Button>
+          <Saved show={saved} />
+        </div>
+      ) : (
+        <small>Only admins can change where alerts go.</small>
+      )}
+    </form>
+  ); // prettier-ignore
+}
+
+function SecretsPointer() {
+  const navigate = useNavigate();
+  return (
+    <article className="panel settingsForm">
+      <h2>API keys & secrets</h2>
+      <p>Secrets live on the Connections page next to your other accounts. They're encrypted, never shown again after saving, and hidden in run logs. Use them in an HTTP request step as <code>{"{{ secrets.NAME }}"}</code>.</p>
+      <Button onClick={() => navigate("/connections")}>Open Connections</Button>
+    </article>
   );
 }

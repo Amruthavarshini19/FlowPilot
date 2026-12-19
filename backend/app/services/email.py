@@ -100,3 +100,25 @@ def password_reset_email(to: str, name: str, link: str) -> OutgoingEmail:
             'border-radius:999px;text-decoration:none;font-weight:600">Reset password</a></p>'
         ),
     )
+
+
+def _esc(text: str) -> str:
+    import html
+
+    return html.escape(text, quote=True)
+
+
+def button_email(
+    to: str, subject: str, lines: list[str], button: str, link: str, *, extra_buttons: list[tuple[str, str]] = ()
+) -> OutgoingEmail:
+    """A short email with one or more link buttons (invites, approvals). Text and HTML say the same thing."""
+    links = [(button, link), *extra_buttons]
+    text = "\n\n".join(lines) + "\n\n" + "\n".join(f"{label}: {url}" for label, url in links) + "\n"
+    buttons = "".join(
+        f'<a href="{_esc(url)}" style="display:inline-block;margin:0 8px 8px 0;background:'
+        f"{'#5135d5' if i == 0 else '#ffffff'};color:{'#fff' if i == 0 else '#5135d5'};border:1px solid #5135d5;"
+        f'padding:11px 18px;border-radius:999px;text-decoration:none;font-weight:600">{_esc(label)}</a>'
+        for i, (label, url) in enumerate(links)
+    )
+    body = "".join(f'<p style="white-space:pre-line">{_esc(line)}</p>' for line in lines) + f"<p>{buttons}</p>"
+    return OutgoingEmail(to=to, subject=subject, text=text, html=_WRAP.format(body=body))

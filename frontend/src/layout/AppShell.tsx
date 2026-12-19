@@ -6,6 +6,8 @@ import {
   ChevronDown,
   CreditCard,
   Grid2X2,
+  ClipboardCheck,
+  ScrollText,
   Home,
   LayoutTemplate,
   Link2,
@@ -26,11 +28,12 @@ import { Logo, Button } from "@/components/ui";
 import { initials, planLabel, roleLabel } from "@/lib/format";
 import { useLogout, useMe, useWorkspace } from "@/lib/session";
 import { useLiveWorkspace } from "@/lib/live";
-import { useRunCounts, useWs } from "@/lib/queries";
+import { useApprovals, useRunCounts, useWs } from "@/lib/queries";
 
 export const navItems: Array<[Screen, string, React.ReactNode]> = [
   ["dashboard","Dashboard",<Home />], ["workflows","Workflows",<Workflow />], ["templates","Templates",<LayoutTemplate />],
-  ["runs","Runs",<Activity />], ["connections","Connections",<Link2 />], ["team","Team",<Users />],
+  ["runs","Runs",<Activity />], ["approvals","Approvals",<ClipboardCheck />], ["connections","Connections",<Link2 />], ["team","Team",<Users />],
+  ["audit","Audit log",<ScrollText />],
   ["billing","Usage & Billing",<CreditCard />], ["settings","Settings",<Settings />], ["design","Design system",<Grid2X2 />],
 ];
 
@@ -136,5 +139,8 @@ export function AppShell({ screen, go, light, toggleTheme, children }: { screen:
   const counts = useRunCounts();
   useLiveWorkspace(useWs().base); // one live stream for the whole app: runs, counts and dashboard stay current
   const attention = counts.data?.needs_attention ?? 0;
-  return <div className="appShell"><aside><div className="sideTop"><Logo /><Button variant="ghost" aria-label="Collapse menu"><Menu /></Button></div><WorkspaceSwitcher /><nav>{navItems.map(([s,n,i])=><button className={screen===s?"active":""} onClick={()=>go(s)} key={s}>{i}<span>{n}</span>{s==="runs"&&attention>0&&<b className="count" title={`${attention} need attention`}>{attention}</b>}</button>)}</nav><UserMenu /></aside><div className="appMain"><header className="topbar"><div className="search"><Search /><input placeholder="Search workflows, runs, people..." /><kbd>⌘ K</kbd></div><Button onClick={()=>go("builder")}><Plus /> Create workflow</Button><Button variant="ghost" aria-label="Notifications"><Bell /></Button><Button variant="ghost" onClick={toggleTheme} aria-label="Toggle theme">{light?<Moon />:<Sun />}</Button><span className="avatar">{me ? initials(me.user.name) : ""}</span></header><main>{children}</main></div></div>;
+  const { isAdmin, canEdit } = useWs();
+  const waiting = useApprovals("pending").data?.pending_for_me ?? 0;
+  const visible = navItems.filter(([s]) => s !== "audit" || isAdmin); // the audit log is for admins
+  return <div className="appShell"><aside><div className="sideTop"><Logo /><Button variant="ghost" aria-label="Collapse menu"><Menu /></Button></div><WorkspaceSwitcher /><nav>{visible.map(([s,n,i])=><button className={screen===s?"active":""} onClick={()=>go(s)} key={s}>{i}<span>{n}</span>{s==="runs"&&attention>0&&<b className="count" title={`${attention} need attention`}>{attention}</b>}{s==="approvals"&&waiting>0&&<b className="count info" title={`${waiting} waiting for you`}>{waiting}</b>}</button>)}</nav><UserMenu /></aside><div className="appMain"><header className="topbar"><div className="search"><Search /><input placeholder="Search workflows, runs, people..." /><kbd>⌘ K</kbd></div>{canEdit&&<Button onClick={()=>go("builder")}><Plus /> Create workflow</Button>}<Button variant="ghost" aria-label="Notifications"><Bell /></Button><Button variant="ghost" onClick={toggleTheme} aria-label="Toggle theme">{light?<Moon />:<Sun />}</Button><span className="avatar">{me ? initials(me.user.name) : ""}</span></header><main>{children}</main></div></div>;
 }

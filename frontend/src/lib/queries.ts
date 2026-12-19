@@ -2,7 +2,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   api,
   TERMINAL,
+  type AlertSettings,
+  type ApprovalInbox,
   type ConnectionList,
+  type Invitation,
   type NodeTypeInfo,
   type RunDetail,
   type RunPage,
@@ -17,7 +20,12 @@ import { useWorkspace } from "@/lib/session";
 /** Base path for the current workspace's API. */
 export function useWs() {
   const { workspace } = useWorkspace();
-  return { ws: workspace, base: workspace ? `/workspaces/${workspace.id}` : "", canEdit: workspace?.role !== "viewer" };
+  return {
+    ws: workspace,
+    base: workspace ? `/workspaces/${workspace.id}` : "",
+    canEdit: workspace?.role !== "viewer",
+    isAdmin: workspace?.role === "admin",
+  };
 }
 
 export function useWorkflows() {
@@ -97,4 +105,25 @@ export function useStats(days: 7 | 30) {
 export function useConnections() {
   const { base } = useWs();
   return useQuery({ queryKey: ["connections", base], queryFn: () => api<ConnectionList>(`${base}/connections`), enabled: !!base });
+}
+
+export function useApprovals(status: "pending" | "done" = "pending") {
+  const { base } = useWs();
+  const live = useWorkspaceLive();
+  return useQuery({
+    queryKey: ["approvals", base, status],
+    queryFn: () => api<ApprovalInbox>(`${base}/approvals?status=${status}`),
+    enabled: !!base,
+    refetchInterval: live ? 30000 : 10000, // new requests arrive from running workflows
+  });
+}
+
+export function useInvitations(enabled: boolean) {
+  const { base } = useWs();
+  return useQuery({ queryKey: ["invitations", base], queryFn: () => api<Invitation[]>(`${base}/invitations`), enabled: !!base && enabled });
+}
+
+export function useAlertSettings() {
+  const { base } = useWs();
+  return useQuery({ queryKey: ["alerts", base], queryFn: () => api<AlertSettings>(`${base}/alerts`), enabled: !!base });
 }

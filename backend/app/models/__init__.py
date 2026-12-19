@@ -14,6 +14,7 @@ from app.models.account import (
     Workspace,
 )
 from app.models.connection import Connection, ConnectionStatus
+from app.models.team import Approval, ApprovalStatus, Invitation
 from app.models.workflow import (
     TERMINAL_RUN_STATUSES,
     AttemptStatus,
@@ -28,6 +29,9 @@ from app.models.workflow import (
 )
 
 __all__ = [
+    "Approval",
+    "ApprovalStatus",
+    "Invitation",
     "Connection",
     "ConnectionStatus",
     "TERMINAL_RUN_STATUSES",

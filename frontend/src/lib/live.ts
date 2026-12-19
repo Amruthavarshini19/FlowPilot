@@ -82,7 +82,7 @@ export function useLiveWorkspace(base: string) {
       if (pending) return;
       pending = setTimeout(() => {
         pending = undefined;
-        for (const key of ["runs", "run-counts", "stats", "workflows", "workflow"]) {
+        for (const key of ["runs", "run-counts", "stats", "workflows", "workflow", "approvals"]) {
           void qc.invalidateQueries({ queryKey: [key, base] });
         }
       }, 750);

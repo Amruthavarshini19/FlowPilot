@@ -1,10 +1,14 @@
+import uuid
+
 from fastapi import APIRouter, Request, status
+from pydantic import BaseModel
 
 from app.api.deps import DB, Admin, VerifiedUser, Viewer, client_ip
 from app.core import ratelimit
-from app.models import Role
+from app.core.errors import AppError
+from app.models import Connection, Role
 from app.schemas.account import MemberOut, WorkspaceCreateIn, WorkspaceOut, WorkspaceUpdateIn
-from app.services import account
+from app.services import account, audit
 
 router = APIRouter(prefix="/workspaces", tags=["workspaces"])
 
@@ -33,3 +37,30 @@ def update_workspace(body: WorkspaceUpdateIn, request: Request, access: Admin, d
 @router.get("/{workspace_id}/members", response_model=list[MemberOut])
 def list_members(access: Viewer, db: DB) -> list[MemberOut]:
     return account.list_members(db, access.workspace)
+
+
+class AlertSettings(BaseModel):
+    email_admins: bool = True
+    slack_connection_id: uuid.UUID | None = None
+
+
+@router.get("/{workspace_id}/alerts", response_model=AlertSettings)
+def get_alerts(access: Viewer) -> AlertSettings:
+    return AlertSettings(**(access.workspace.alert_settings or {}))
+
+
+@router.put("/{workspace_id}/alerts", response_model=AlertSettings)
+def set_alerts(body: AlertSettings, request: Request, access: Admin, db: DB) -> AlertSettings:
+    """Where failure alerts go: the admins' email and/or a connected Slack channel."""
+    if body.slack_connection_id:
+        c = db.get(Connection, body.slack_connection_id)
+        if c is None or c.workspace_id != access.workspace.id or c.provider != "slack":
+            raise AppError("Choose a Slack channel connected to this workspace.", code="bad_slack_connection")
+    if not body.email_admins and not body.slack_connection_id:
+        raise AppError("Keep at least one way of hearing about failures.", code="no_alert_channel")
+    data = body.model_dump(mode="json")
+    access.workspace.alert_settings = data
+    audit.record(db, "workspace.alerts_changed", actor_id=access.user.id, workspace_id=access.workspace.id,
+                 object_type="workspace", object_id=access.workspace.id, summary=data, ip=client_ip(request))  # fmt: skip
+    db.commit()
+    return body

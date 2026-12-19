@@ -170,8 +170,9 @@ def validate(raw: dict) -> tuple[Definition | None, list[Issue]]:
             issues.append(Issue(message=f"“{n.name}” has nothing on its “Each item” path.", node_id=n.id))
         for bid in body:
             node = g.nodes[bid]
-            if node.type in ("logic.delay", "logic.loop"):
-                issues.append(Issue(message=f"“{node.name}” can't be inside a loop (no delays or loops in loops).",
+            if node.type in ("logic.delay", "logic.loop", "logic.approval"):
+                issues.append(Issue(message=f"“{node.name}” can't be inside a loop (no delays, approvals or loops "
+                                            "in loops).",
                                     node_id=bid))  # fmt: skip
             outside = [e for e in g.incoming[bid] if e.source != n.id and e.source not in body]
             if outside:

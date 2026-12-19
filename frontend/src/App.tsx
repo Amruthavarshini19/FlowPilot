@@ -21,6 +21,10 @@ import { Connections } from "@/pages/Connections";
 import { SimplePage } from "@/pages/SimplePage";
 import { Team } from "@/pages/Team";
 import { Settings } from "@/pages/Settings";
+import { Approvals } from "@/pages/Approvals";
+import { ApprovePage } from "@/pages/ApprovePage";
+import { AuditLog } from "@/pages/AuditLog";
+import { InviteAccept } from "@/pages/InviteAccept";
 import { useLocation } from "react-router-dom";
 
 function FullPageLoader() {
@@ -46,7 +50,7 @@ function Guard({ need, children }: { need: Gate; children: React.ReactNode }) {
   if (!me) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   if (need === "unverified") return me.user.email_verified ? <Navigate to={nextPathFor(me)} replace /> : <>{children}</>;
   if (!me.user.email_verified) return <Navigate to="/verify" replace />;
-  if (need === "app" && me.workspaces.length === 0) return <Navigate to="/onboarding" replace />;
+  if (need === "app" && me.workspaces.length === 0) return <Navigate to={nextPathFor(me)} replace />;
   return <>{children}</>;
 }
 
@@ -85,6 +89,11 @@ export default function App() {
       <Route path="/runs/:runId" element={shell("runs", <RunDetail />)} />
       <Route path="/connections" element={shell("connections", <Connections />)} />
       <Route path="/team" element={shell("team", <Team />)} />
+      <Route path="/approvals" element={shell("approvals", <Approvals />)} />
+      <Route path="/audit" element={shell("audit", <AuditLog />)} />
+      {/* Public pages behind links in emails: they work with or without a login. */}
+      <Route path="/invite/:token" element={<InviteAccept />} />
+      <Route path="/approve/:token" element={<ApprovePage />} />
       <Route path="/billing" element={shell("billing", <SimplePage screen="billing" go={go} />)} />
       <Route path="/settings" element={shell("settings", <Settings />)} />
       <Route path="/design" element={shell("design", <SimplePage screen="design" go={go} />)} />

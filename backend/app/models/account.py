@@ -39,9 +39,9 @@ class TokenPurpose(enum.StrEnum):
     reset_password = "reset_password"
 
 
-def _enum(e: type[enum.Enum], name: str) -> Enum:
+def _enum(e: type[enum.Enum], name: str, *, create_type: bool = True) -> Enum:
     # Store the readable value ("admin"), not the Python member name.
-    return Enum(e, name=name, values_callable=lambda x: [m.value for m in x])
+    return Enum(e, name=name, values_callable=lambda x: [m.value for m in x], create_type=create_type)
 
 
 class User(UUIDPk, Timestamps, Base):
@@ -75,6 +75,8 @@ class Workspace(UUIDPk, Timestamps, Base):
     goals: Mapped[list[str]] = mapped_column(JSONType, default=list)
     # Apps the team said they use; real connections are separate records (Phase 4).
     apps: Mapped[list[str]] = mapped_column(JSONType, default=list)
+    # Who hears about failures: {"email_admins": true, "slack_connection_id": "<uuid>" | null}
+    alert_settings: Mapped[dict] = mapped_column(JSONType, default=dict)
     gstin: Mapped[str | None] = mapped_column(String(15))
     billing_address: Mapped[str | None] = mapped_column(String(500))
     created_by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

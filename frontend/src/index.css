@@ -269,3 +269,30 @@ button.sideUser:hover{background:rgba(214,89,143,.08)}
 @media (max-width:1100px){.editorBody{grid-template-columns:1fr}.configPanel{position:static;max-height:none}.templateGrid,.suggestGrid{grid-template-columns:1fr 1fr}}
 .configPanel{overflow-x:hidden}.configPanel .plainFieldset>*,.triggerBox>*{min-width:0;max-width:100%}.triggerBox .jsonBlock{white-space:pre-wrap}
 .buttonRow .button{flex:1 1 auto;min-width:0;white-space:normal}
+
+/* ---- Phase 4: team, approvals, connections, audit ---- */
+.stack{display:grid;gap:10px}
+.inviteCard,.approveCard{display:grid;gap:12px}
+.inviteCard h2,.approveCard h2{margin:4px 0 0}
+.approvalDetails{white-space:pre-line;padding:12px 14px;border-radius:10px;background:var(--elevated);font-size:13px;line-height:1.6}
+.approvalMeta{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;font-size:13px}
+.approvalMeta dt{color:var(--muted)}.approvalMeta dd{margin:0}
+.approveButtons{display:flex;gap:10px;flex-wrap:wrap}
+.approveCard textarea{width:100%;resize:vertical}
+.approvalList{display:grid;gap:14px}
+.approvalItem{display:grid;gap:12px}
+.approvalItem header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.approvalItem h3{margin:0 0 4px;font-size:15px}.approvalItem small{color:var(--muted)}
+.approvalActions{display:flex;gap:10px;flex-wrap:wrap}.approvalActions input{flex:1;min-width:200px}
+.count.info{background:var(--info);color:#fff}
+.inviteForm{display:grid;gap:12px;margin-bottom:18px}
+.inviteForm h3{display:flex;align-items:center;gap:8px;margin:0;font-size:15px}.inviteForm h3 svg{width:18px}
+.inviteRow{display:flex;gap:10px;flex-wrap:wrap}.inviteRow input{flex:1;min-width:220px}
+.rowActions{text-align:right;white-space:nowrap}.rowActions .button{display:inline-flex}
+.connectionForm{display:grid;gap:8px;align-content:start}
+.connectionForm h3{margin:0}.connectionForm p,.connectionForm small{color:var(--muted);font-size:12px;margin:0}
+.addCard{justify-content:center;gap:8px;min-height:96px;border-style:dashed;color:var(--muted);cursor:pointer;font:inherit}
+.addCard:hover{color:var(--accent);border-color:var(--accent)}.addCard svg{width:18px}
+.filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}.filters input{min-width:240px}
+.auditTable td{vertical-align:top}.auditTable td b,.auditTable td small{display:block}.auditWhat{color:var(--muted);max-width:420px;overflow-wrap:anywhere}
+.panel.recent>.button{margin:12px auto 0;display:flex}

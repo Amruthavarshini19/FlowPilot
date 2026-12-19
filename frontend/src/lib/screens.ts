@@ -12,6 +12,8 @@ export type Screen =
   | "run"
   | "connections"
   | "team"
+  | "approvals"
+  | "audit"
   | "billing"
   | "settings"
   | "design";
@@ -31,6 +33,8 @@ export const screenPaths: Record<Screen, string> = {
   run: "/runs",
   connections: "/connections",
   team: "/team",
+  approvals: "/approvals",
+  audit: "/audit",
   billing: "/billing",
   settings: "/settings",
   design: "/design",

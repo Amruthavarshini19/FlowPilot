@@ -74,7 +74,7 @@ function ConnectionPicker({ value, onChange, provider }: { value: string; onChan
   if (conns.data && items.length === 0)
     return (
       <div className="hint warn">
-        No Google account connected yet.{" "}
+        {provider === "slack" ? "No Slack channel connected yet." : "No Google account connected yet."}{" "}
         <button type="button" className="linkButton" onClick={() => navigate("/connections")}>
           Connect one
         </button>
@@ -82,7 +82,7 @@ function ConnectionPicker({ value, onChange, provider }: { value: string; onChan
     );
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="">Choose an account…</option>
+      <option value="">{provider === "slack" ? "Choose a channel…" : "Choose an account…"}</option>
       {items.map((c) => (
         <option key={c.id} value={c.id}>
           {c.account}

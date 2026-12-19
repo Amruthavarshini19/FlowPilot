@@ -387,3 +387,14 @@ def test_dashboard_stats_are_real(client, ws, fake_api):
     # The dashboard sends days as a query string, exactly like this.
     month = client.get(f"{api(ws)}/stats?days=30")
     assert month.status_code == 200 and len(month.json()["series"]) == 30
+
+
+def test_http_keeps_the_query_already_in_the_url(client, ws, fake_api):
+    flow = {"nodes": [{"id": "start", "type": "trigger.webhook", "name": "Hook", "config": {}},
+                      {"id": "call", "type": "action.http", "name": "Call",
+                       "config": {"url": fake_api.url + "/search?city=Kochi&page=2",
+                                  "query": [{"key": "q", "value": "saree"}]}}],
+            "edges": [{"source": "start", "target": "call"}]}  # fmt: skip
+    wf = make_workflow(client, ws, definition=flow)
+    assert run_detail(client, ws, hook(client, wf, {}).json()["run_id"])["status"] == "succeeded"
+    assert fake_api.requests[-1]["path"] == "/search?city=Kochi&page=2&q=saree"

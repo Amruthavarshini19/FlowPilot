@@ -81,6 +81,7 @@ class _Runner:
         self.run = run
         self.graph = Graph.load(run.definition)
         self.workflow = db.get(Workflow, run.workflow_id)
+        self._secrets: dict[str, str] | None = None
         self.tester_email = None
         if run.is_test and run.started_by_id:
             user = db.get(User, run.started_by_id)
@@ -112,6 +113,18 @@ class _Runner:
         self.db.flush()
         return step
 
+    def _secret_values(self) -> dict[str, str]:
+        if self._secrets is None:
+            from app.services import secrets
+
+            self._secrets = secrets.load(self.db, self.run.workspace_id)
+        return self._secrets
+
+    def _hide(self, value):
+        from app.services import secrets
+
+        return secrets.hide(value, list(self._secret_values().values()))
+
     def _vars(self, extra: dict | None = None) -> dict:
         ctx = self.run.context or {}
         now = clock.now()
@@ -122,6 +135,7 @@ class _Runner:
             "run": {"id": self.run.short_id, "is_test": self.run.is_test},
             "now": now.isoformat(),
             "today": templating.date_ist(now),
+            "secrets": self._secret_values(),
         }
         if extra:
             base.update(extra)
@@ -154,6 +168,8 @@ class _Runner:
             node = self.graph.nodes[node_id]
             if node.type == "logic.delay":
                 self._delay(node)
+            elif node.type == "logic.approval":
+                self._approval(node)
             elif node.type == "logic.loop":
                 self._loop(node)
             else:
@@ -205,7 +221,7 @@ class _Runner:
         outcome, retries = self._attempt(node, step, item_index=-1, extra_vars=None)
         step = self._steps()[(node.id, -1)]
         if isinstance(outcome, NodeResult):
-            self._save_output(node.id, outcome.output)
+            self._save_output(node.id, self._hide(outcome.output))
             self._advance_frontier(node.id, outcome.handle)
             self._lease()
             self.db.commit()
@@ -265,7 +281,7 @@ class _Runner:
         step.attempt_log.append(attempt)
         step.attempts += 1
         step.status = StepStatus.running
-        step.input = _mask(resolved)
+        step.input = self._hide(_mask(resolved))
         step.next_attempt_at = None
         self._lease()
         # Committed before acting: this is the marker that prevents duplicate sends after a crash.
@@ -290,7 +306,7 @@ class _Runner:
         attempt.status = AttemptStatus.succeeded
         attempt.finished_at = clock.now()
         step.status = StepStatus.succeeded
-        step.output = result.output
+        step.output = self._hide(result.output)
         step.handle = result.handle
         step.error = None
         step.finished_at = attempt.finished_at
@@ -313,7 +329,8 @@ class _Runner:
             step.attempts += 1
         assert attempt is not None
         attempt.status = AttemptStatus.unknown if err.kind == "unknown" else AttemptStatus.failed
-        attempt.error = err.to_dict()
+        err.message = self._hide(err.message)
+        attempt.error = self._hide(err.to_dict())
         attempt.finished_at = clock.now()
         step.error = err.to_dict()
         step.status = StepStatus.failed
@@ -363,6 +380,55 @@ class _Runner:
         step.output = wait.output
         step.next_attempt_at = wait.until
         self._park(RunStatus.waiting, wait.until)
+
+    def _approval(self, node: Node) -> None:
+        from app.engine import approvals
+        from app.models import ApprovalStatus
+
+        step = self._steps().get((node.id, -1))
+        if step and step.status == StepStatus.waiting:
+            a = approvals.for_step(self.db, step)
+            if a is None:  # pragma: no cover - the record is created in the same commit as the waiting step
+                self._fail_run(step, permanent("APPROVAL_MISSING", "The approval request for this step is missing."))
+            approvals.tick(self.db, a, self.run, tester_email=self.tester_email)
+            if a.status == ApprovalStatus.pending:
+                wake = approvals.next_wake(a)
+                step.next_attempt_at = wake
+                self._park(RunStatus.waiting, wake)
+            now = clock.now()
+            out = approvals.output(a)
+            step.status = StepStatus.succeeded
+            step.output = out
+            step.handle = a.status.value if a.status != ApprovalStatus.cancelled else None
+            step.finished_at = now
+            step.next_attempt_at = None
+            step.duration_ms = int((now - step.started_at).total_seconds() * 1000)
+            self._save_output(node.id, out)
+            self._advance_frontier(node.id, step.handle)
+            self.db.commit()
+            return
+        nt = NODE_TYPES[node.type]
+        step = step or self._new_step(node)
+        try:
+            resolved = templating.resolve(node.config, self._vars())
+            config = nt.parse_config(resolved)
+        except (templating.TemplateProblem, ValidationError) as exc:
+            msg = str(exc) if isinstance(exc, templating.TemplateProblem) else "; ".join(
+                e["msg"] for e in exc.errors())  # fmt: skip
+            err = permanent("BAD_SETTINGS", msg)
+            self._fail_run(self._record_failure(step, err, new_attempt=True) and step, err)
+        if "@" not in config.approver:
+            err = permanent("APPROVER_MISSING", f"“{config.approver}” isn't an email address, so nobody can be asked.")
+            self._fail_run(self._record_failure(step, err, new_attempt=True) and step, err)
+        a = approvals.create(self.db, self.run, step, node.id, config, tester_email=self.tester_email)
+        step.status = StepStatus.waiting
+        step.attempts = 1
+        step.input = _mask(resolved)
+        step.output = {"decision": "pending", "approver": a.approver_email, "backup": a.backup_email,
+                       "expires_at": a.expires_at.isoformat(), "approval_id": str(a.id)}  # fmt: skip
+        wake = approvals.next_wake(a)
+        step.next_attempt_at = wake
+        self._park(RunStatus.waiting, wake)
 
     # -- loops --
 

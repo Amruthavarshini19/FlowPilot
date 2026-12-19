@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Mail } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
+import { nextPathFor } from "./routing";
 import { Button, IconTile } from "@/components/ui";
 import { FormError } from "@/components/forms";
 import { ApiError, api, type Me } from "@/lib/api";
@@ -31,7 +32,7 @@ export function Verify() {
     mutationFn: (code: string) => api<Me>("/auth/verify-email", { method: "POST", body: { code } }),
     onSuccess: (data) => {
       setMe(data);
-      navigate(data.workspaces.length ? "/dashboard" : "/onboarding", { replace: true });
+      navigate(nextPathFor(data), { replace: true });
     },
     onError: () => {
       setShake(true);

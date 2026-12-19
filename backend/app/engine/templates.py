@@ -959,6 +959,153 @@ TEMPLATES: list[dict] = [
             ],  # fmt: skip
         },
     },
+    {
+        "key": "leave_approval",
+        "name": "Leave request approval",
+        "category": "HR",
+        "use_case": "UC-22",
+        "description": "A leave request checks the person's balance in your sheet (tab “Leave balances”: Email, Name, "
+        "Balance), then asks their manager to approve. Reminder after 2 days, passed to a backup after 4. "
+        "On approval the balance is updated and the employee is told; nothing is ever rejected automatically.",
+        "apps": ["Webhook", "Google Sheets", "Email", "Approval"],
+        "goals": ["hr_approvals"],
+        "needs": ["google"],
+        "sample_input": {
+            "name": "Sneha Iyer",
+            "email": "sneha@example.com",
+            "manager_email": "manager@example.com",
+            "backup_email": "hr@example.com",
+            "from": "2027-01-06",
+            "to": "2027-01-08",
+            "days": 3,
+            "reason": "Family function in Madurai",
+        },  # fmt: skip
+        "definition": {
+            "nodes": [
+                _n("request", "trigger.webhook", "Leave request submitted"),
+                _n(
+                    "balance",
+                    "sheets.find_row",
+                    "Look up their leave balance",
+                    connection_id=GOOGLE,
+                    spreadsheet="",
+                    tab="Leave balances",
+                    match_column="Email",
+                    match_value="{{ trigger.body.email }}",
+                ),  # fmt: skip
+                _n(
+                    "enough",
+                    "logic.condition",
+                    "Enough leave left?",
+                    rules=[
+                        {
+                            "left": "{{ steps.balance.row.Balance }}",
+                            "operator": "at_least",
+                            "right": "{{ trigger.body.days }}",
+                        }
+                    ],
+                ),  # fmt: skip
+                _n(
+                    "ask",
+                    "logic.approval",
+                    "Ask the manager",
+                    title="Leave for {{ trigger.body.name }}: {{ trigger.body.days }} days "
+                    "({{ trigger.body.from | date_ist }} to {{ trigger.body.to | date_ist }})",
+                    details="{{ trigger.body.name }} ({{ trigger.body.email }}) asked for leave.\n"
+                    "Reason: {{ trigger.body.reason }}\n"
+                    "Balance before this request: {{ steps.balance.row.Balance }} days.",
+                    approver="{{ trigger.body.manager_email }}",
+                    backup="{{ trigger.body.backup_email }}",
+                    remind_after_hours=48,
+                    escalate_after_hours=96,
+                    expire_after_hours=168,
+                ),  # fmt: skip
+                _n(
+                    "deduct",
+                    "sheets.update_row",
+                    "Update the balance",
+                    connection_id=GOOGLE,
+                    spreadsheet="",
+                    tab="Leave balances",
+                    match_column="Email",
+                    match_value="{{ trigger.body.email }}",
+                    values=[
+                        {
+                            "key": "Balance",
+                            "value": "{{ '%g' | format((steps.balance.row.Balance | float) - "
+                            "(trigger.body.days | float)) }}",
+                        }
+                    ],
+                    add_if_missing=False,
+                ),  # fmt: skip
+                _n(
+                    "approved_mail",
+                    "action.email",
+                    "Tell the employee it's approved",
+                    to="{{ trigger.body.email }}",
+                    reply_to="{{ trigger.body.manager_email }}",
+                    subject="Your leave from {{ trigger.body.from | date_ist }} is approved",
+                    body="Hi {{ trigger.body.name }},\n\n{{ steps.ask.decided_by }} approved your leave from "
+                    "{{ trigger.body.from | date_ist }} to {{ trigger.body.to | date_ist }} ({{ trigger.body.days }} "
+                    "days).{% if steps.ask.comment %}\n\nTheir note: {{ steps.ask.comment }}{% endif %}\n\nLeave left: "
+                    "{{ '%g' | format((steps.balance.row.Balance | float) - (trigger.body.days | float)) }} days.",
+                ),  # fmt: skip
+                _n(
+                    "rejected_mail",
+                    "action.email",
+                    "Tell the employee it's declined",
+                    to="{{ trigger.body.email }}",
+                    reply_to="{{ trigger.body.manager_email }}",
+                    subject="Your leave request for {{ trigger.body.from | date_ist }} was declined",
+                    body="Hi {{ trigger.body.name }},\n\n{{ steps.ask.decided_by }} declined your leave request "
+                    "for {{ trigger.body.from | date_ist }} to {{ trigger.body.to | date_ist }}."
+                    "{% if steps.ask.comment %}\n\nTheir note: {{ steps.ask.comment }}{% endif %}\n\n"
+                    "Your balance is unchanged. Reply to talk it over.",
+                ),  # fmt: skip
+                _n(
+                    "no_decision",
+                    "action.email",
+                    "Flag that nobody decided",
+                    to=OWNER,
+                    cc="{{ trigger.body.email }}",
+                    subject="No decision on leave for {{ trigger.body.name }}",
+                    body="Nobody approved or declined {{ trigger.body.name }}'s leave request "
+                    "({{ trigger.body.from | date_ist }} to {{ trigger.body.to | date_ist }}) within 7 days, even "
+                    "after a reminder and passing it to the backup. Please follow up in person.",
+                ),  # fmt: skip
+                _n(
+                    "short",
+                    "action.email",
+                    "Tell the employee the balance is too low",
+                    to="{{ trigger.body.email }}",
+                    subject="Not enough leave balance for {{ trigger.body.days }} days",
+                    body="Hi {{ trigger.body.name }},\n\nYou asked for {{ trigger.body.days }} days, but your "
+                    "balance is {{ steps.balance.row.Balance }} days, so the request wasn't sent to your manager. "
+                    "Reply if you think the balance is wrong.",
+                ),  # fmt: skip
+                _n(
+                    "unknown_person",
+                    "action.email",
+                    "Flag an unknown employee",
+                    to=OWNER,
+                    subject="Leave request from {{ trigger.body.email }}: not in the balance sheet",
+                    body="{{ trigger.body.name }} ({{ trigger.body.email }}) asked for leave, but there's no row "
+                    "for them in “Leave balances”. Add them and ask them to submit again.",
+                ),  # fmt: skip
+            ],
+            "edges": [
+                _e("request", "balance"),
+                _e("balance", "enough", "found"),
+                _e("balance", "unknown_person", "not_found"),
+                _e("enough", "ask", "true"),
+                _e("enough", "short", "false"),
+                _e("ask", "deduct", "approved"),
+                _e("deduct", "approved_mail"),
+                _e("ask", "rejected_mail", "rejected"),
+                _e("ask", "no_decision", "expired"),
+            ],  # fmt: skip
+        },
+    },
 ]
 
 BLANK = {

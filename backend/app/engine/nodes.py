@@ -462,7 +462,9 @@ class HttpRequest(NodeType):
         started = time.monotonic()
         try:
             with httpx.Client(timeout=config.timeout_seconds, follow_redirects=True, max_redirects=5) as client:
-                resp = client.request(method, url, headers=headers, params=params, json=json_body, data=data,
+                # Keep any query already in the URL (httpx would replace it with `params`) and add the rest.
+                target = httpx.URL(url).copy_merge_params(params) if params else url
+                resp = client.request(method, target, headers=headers, json=json_body, data=data,
                                       content=content)  # fmt: skip
         except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
             # Nothing reached the server, so retrying is always safe.
@@ -768,9 +770,10 @@ NODE_TYPES: dict[str, type[NodeType]] = {
 
 
 def _register_integrations() -> None:
+    from app.engine.integrations import INTEGRATION_NODES
     from app.engine.sheets import SHEETS_NODES
 
-    for n in SHEETS_NODES:
+    for n in [*SHEETS_NODES, *INTEGRATION_NODES]:
         NODE_TYPES[n.type] = n
 
 

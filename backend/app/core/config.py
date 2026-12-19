@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     # Overridable so tests can point at a local fake; never change in normal use.
     google_token_url: str = "https://oauth2.googleapis.com/token"
     google_sheets_api: str = "https://sheets.googleapis.com/v4"
+    slack_api_base: str = "https://hooks.slack.com"  # tests point this at a local stand-in
 
     groq_api_key: SecretStr | None = None
     groq_model: str = "llama-3.3-70b-versatile"

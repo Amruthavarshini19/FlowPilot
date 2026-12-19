@@ -117,8 +117,17 @@ def update_draft(
     if description is not None:
         wf.description = description or None
     wf.updated_at = clock.now()
-    audit.record(db, "workflow.edited", actor_id=user.id, workspace_id=wf.workspace_id, object_type="workflow",
-                 object_id=wf.id, ip=ip)  # fmt: skip
+    # Drafts save as you type: record one "edited" entry per person per 10 minutes, not one per keystroke.
+    from app.models import AuditLog
+
+    recent = db.scalar(
+        select(AuditLog.id).where(AuditLog.object_id == str(wf.id), AuditLog.action == "workflow.edited",
+                                  AuditLog.actor_id == user.id,
+                                  AuditLog.created_at > clock.now() - timedelta(minutes=10))
+    )  # fmt: skip
+    if recent is None:
+        audit.record(db, "workflow.edited", actor_id=user.id, workspace_id=wf.workspace_id, object_type="workflow",
+                     object_id=wf.id, summary={"name": wf.name}, ip=ip)  # fmt: skip
     return wf
 
 
@@ -154,7 +163,7 @@ def publish(db: Session, wf: Workflow, user: User, *, note: str | None = None, i
     wf.status = WorkflowStatus.active
     _sync_trigger(wf, version.definition)
     audit.record(db, "workflow.published", actor_id=user.id, workspace_id=wf.workspace_id, object_type="workflow",
-                 object_id=wf.id, summary={"version": number}, ip=ip)  # fmt: skip
+                 object_id=wf.id, summary={"name": wf.name, "version": number}, ip=ip)  # fmt: skip
     return version
 
 
@@ -165,7 +174,8 @@ def set_paused(db: Session, wf: Workflow, user: User, paused: bool, ip: str | No
     version = db.get(WorkflowVersion, wf.active_version_id)
     _sync_trigger(wf, version.definition)
     audit.record(db, "workflow.paused" if paused else "workflow.resumed", actor_id=user.id,
-                 workspace_id=wf.workspace_id, object_type="workflow", object_id=wf.id, ip=ip)  # fmt: skip
+                 workspace_id=wf.workspace_id, object_type="workflow", object_id=wf.id, summary={"name": wf.name},
+                 ip=ip)  # fmt: skip
 
 
 def rollback(db: Session, wf: Workflow, user: User, number: int, ip: str | None = None) -> WorkflowVersion:

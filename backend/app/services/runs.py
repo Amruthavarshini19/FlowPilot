@@ -144,6 +144,11 @@ def cancel(db: Session, run: Run, user: User) -> None:
         if s.status in (StepStatus.waiting, StepStatus.retrying, StepStatus.running):
             s.status = StepStatus.cancelled
             s.finished_at = run.finished_at
+    from app.models import Approval, ApprovalStatus
+
+    for a in db.scalars(select(Approval).where(Approval.run_id == run.id, Approval.status == ApprovalStatus.pending)):
+        a.status = ApprovalStatus.cancelled  # its links now show "no longer needed"
+        a.decided_at = run.finished_at
     audit.record(db, "run.cancelled", actor_id=user.id, workspace_id=run.workspace_id, object_type="run",
                  object_id=run.id)  # fmt: skip
 

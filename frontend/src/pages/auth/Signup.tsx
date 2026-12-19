@@ -12,7 +12,8 @@ export function Signup() {
   const navigate = useNavigate();
   const setMe = useSetMe();
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  // An invitation link sends people here with their address filled in.
+  const [email, setEmail] = useState(() => new URLSearchParams(window.location.search).get("email") ?? "");
   const [password, setPassword] = useState("");
   const [agreed, setAgreed] = useState(false);
 

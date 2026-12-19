@@ -270,3 +270,52 @@ export type ConnectionInfo = {
 export type ConnectionList = { items: ConnectionInfo[]; providers: { google: { configured: boolean; redirect_uri: string } } };
 
 export const TERMINAL: RunStatus[] = ["succeeded", "failed", "unknown", "cancelled", "timed_out"];
+
+// ---- Phase 4: team, approvals, audit, alerts -------------------------------------------
+
+export type Invitation = {
+  id: string;
+  email: string;
+  role: Role;
+  status: "pending" | "expired" | "accepted" | "revoked";
+  created_at: string;
+  last_sent_at: string;
+  expires_at: string;
+};
+export type InvitePreview = { workspace_name: string; email: string; role: Role; invited_by: string | null; status: Invitation["status"]; has_account: boolean };
+
+export type ApprovalStatus = "pending" | "approved" | "rejected" | "expired" | "cancelled";
+export type ApprovalItem = {
+  id: string;
+  title: string;
+  details: string;
+  workflow_name: string;
+  run_id: string | null;
+  status: ApprovalStatus;
+  approver_email: string;
+  backup_email: string | null;
+  escalated: boolean;
+  requested_at: string;
+  expires_at: string;
+  decided_at: string | null;
+  decided_by: string | null;
+  decided_via: string | null;
+  comment: string | null;
+  is_test: boolean;
+  can_decide: boolean;
+  you?: string;
+};
+export type ApprovalInbox = { items: ApprovalItem[]; pending_for_me: number };
+
+export type AuditItem = {
+  id: string;
+  created_at: string;
+  action: string;
+  actor: { id: string; name: string; email: string } | null;
+  object_type: string | null;
+  object_id: string | null;
+  summary: Record<string, unknown>;
+  ip: string | null;
+};
+export type AuditPage = { items: AuditItem[]; next_before: string | null };
+export type AlertSettings = { email_admins: boolean; slack_connection_id: string | null };

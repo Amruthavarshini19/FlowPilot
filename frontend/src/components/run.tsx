@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  ShieldCheck,
   Ban,
   Braces,
   Check,
@@ -111,6 +112,10 @@ export function NodeIcon({ icon }: { icon: string }) {
       return <Braces />;
     case "sheets":
       return <BrandLogo name="Google Sheets" />;
+    case "slack":
+      return <BrandLogo name="Slack" />;
+    case "approval":
+      return <ShieldCheck />;
     default:
       return <Timer />;
   }
@@ -126,6 +131,9 @@ export const HANDLE_LABEL: Record<string, string> = {
   done: "After all items",
   found: "Found",
   not_found: "Not found",
+  approved: "Approved",
+  rejected: "Rejected",
+  expired: "No decision",
 };
 
 export function duration(ms: number | null | undefined): string {
