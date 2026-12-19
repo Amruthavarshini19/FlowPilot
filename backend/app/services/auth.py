@@ -162,14 +162,24 @@ def refresh(db: Session, refresh_token: str | None, *, user_agent: str | None, i
         raise Unauthorized("Your session has ended. Please log in again.", code="session_expired")
     if session.replaced_at is not None:
         if now() - session.replaced_at < REFRESH_RACE_GRACE:
-            # Another tab refreshed a moment ago; its new cookie is already in the browser.
-            raise Unauthorized("Session was just refreshed. Retry the request.", code="refresh_race")
-        # An old token came back: assume it was stolen and end every session from that login.
+            # A second request (another tab, or one that left before the new cookie was stored) used the
+            # token that was just rotated. Give it a fresh token of its own: answering 401 here would leave
+            # that browser holding the old token, and its next refresh would look like theft and end the
+            # whole login (seen on a real machine).
+            user = db.get(User, session.user_id)
+            if user is None:
+                raise Unauthorized("Please log in again.", code="not_authenticated")
+            return _issue(db, user, persistent=session.persistent, family_id=session.family_id,
+                          user_agent=user_agent, ip=ip)  # fmt: skip
+        # An old token came back long after it was replaced: assume it was stolen and end every session
+        # from that login.
         db.execute(
             update(RefreshSession)
             .where(RefreshSession.family_id == session.family_id, RefreshSession.revoked_at.is_(None))
             .values(revoked_at=now())
         )
+        audit.record(db, "session.reuse_detected", actor_id=session.user_id, object_type="user",
+                     object_id=session.user_id, ip=ip, summary={"user_agent": (user_agent or "")[:200]})  # fmt: skip
         db.commit()
         raise Unauthorized("Your session has ended. Please log in again.", code="session_reused")
 

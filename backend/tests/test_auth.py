@@ -139,13 +139,23 @@ def test_reusing_an_old_refresh_token_ends_the_whole_session(client):
 
 def test_refresh_race_between_tabs_is_not_treated_as_theft(client):
     verified_user(client)
+
+    def refresh_with(token):
+        client.cookies.clear()
+        client.cookies.set("fp_refresh", token, path="/api/v1/auth")
+        return client.post("/api/v1/auth/refresh")
+
     old = client.cookies.get("fp_refresh")
-    client.post("/api/v1/auth/refresh")
-    new = client.cookies.get("fp_refresh")
-    client.cookies.set("fp_refresh", old, path="/api/v1/auth")
-    assert client.post("/api/v1/auth/refresh").json()["error"]["code"] == "refresh_race"
-    client.cookies.set("fp_refresh", new, path="/api/v1/auth")
-    assert client.post("/api/v1/auth/refresh").status_code == 204
+    new = refresh_with(old).cookies.get("fp_refresh")
+    # A late request with the just-rotated token gets a working token of its own instead of an error...
+    res = refresh_with(old)
+    assert res.status_code == 204
+    late = res.cookies.get("fp_refresh")
+    assert late not in (old, new)
+    assert client.get("/api/v1/me").status_code == 200
+    # ...so neither browser is later mistaken for a thief.
+    assert refresh_with(late).status_code == 204
+    assert refresh_with(new).status_code == 204
 
 
 def test_logout_revokes_session(client):
