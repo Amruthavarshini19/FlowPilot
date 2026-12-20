@@ -5,7 +5,7 @@
   "buildCommand": "pnpm build",
   "outputDirectory": "dist",
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://flowpilot-api.onrender.com/api/:path*" },
+    { "source": "/api/:path*", "destination": "https://flowpilot-api-jsd5.onrender.com/api/:path*" },
     { "source": "/((?!assets/).*)", "destination": "/index.html" }
   ]
 }
