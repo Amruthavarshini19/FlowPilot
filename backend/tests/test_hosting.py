@@ -50,3 +50,11 @@ def test_any_host_generated_encryption_key_works(monkeypatch):
         assert crypto.decrypt(crypto.encrypt("hooks.slack.com/services/T0/B0/x")) == "hooks.slack.com/services/T0/B0/x"
     finally:
         crypto._fernet.cache_clear()
+
+
+def test_database_url_accepted_as_copied_from_the_host():
+    from app.core.config import Settings
+
+    url = "postgresql://postgres.abc:pw@aws-0-ap-south-1.pooler.supabase.com:5432/postgres"
+    assert Settings(database_url=url).database_url.startswith("postgresql+psycopg://postgres.abc:pw@")
+    assert Settings(database_url="postgres://u:p@h/db").database_url == "postgresql+psycopg://u:p@h/db"

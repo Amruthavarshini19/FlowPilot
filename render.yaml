@@ -34,7 +34,7 @@ services:
           type: keyvalue
           name: flowpilot-redis
           property: connectionString
-      - key: DATABASE_URL          # Supabase session pooler URI, with postgresql+psycopg:// at the start
+      - key: DATABASE_URL          # Supabase "Session pooler" URI, pasted as shown (with your password in it)
         sync: false
       - key: FRONTEND_URL          # https://<your-app>.vercel.app
         sync: false
