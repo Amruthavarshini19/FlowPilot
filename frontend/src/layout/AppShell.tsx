@@ -97,6 +97,12 @@ function UsageBanner() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   if (!usage.data || pathname === "/billing") return null;
+  const EFFECT: Record<string, string> = {
+    runs: "New live runs are refused until next month.",
+    active_workflows: "You can't switch on more workflows.",
+    seats: "You can't invite more people.",
+    ai_calls: "AI steps will stop until next month.",
+  };
   const names: Record<string, string> = { runs: "runs", active_workflows: "active workflows", seats: "team seats", ai_calls: "AI calls" };
   const hot = Object.entries(usage.data.meters).filter(([, m]) => m.state !== "ok");
   if (!hot.length) return null;
@@ -105,7 +111,7 @@ function UsageBanner() {
   return (
     <div className={`usageBanner ${full.length ? "full" : ""}`} role="status">
       <AlertTriangle />
-      <span>{full.length ? `Limit reached for ${list}. New live runs that need more are refused.` : `Over 80% of this month's ${list}.`}</span>
+      <span>{full.length ? `Limit reached for ${list}. ${full.map(([k]) => EFFECT[k]).join(" ")}` : `Over 80% of this month's ${list}.`}</span>
       <Button variant="ghost" onClick={() => navigate("/billing")}>
         See usage
       </Button>

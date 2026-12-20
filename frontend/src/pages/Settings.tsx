@@ -243,6 +243,11 @@ function SecretsPointer() {
   );
 }
 
+/** Addresses inside Docker or a home network say nothing useful about where someone signed in. */
+function isPrivateIp(ip: string): boolean {
+  return /^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1|fc|fd)/.test(ip);
+}
+
 type SecurityInfo = {
   has_password: boolean;
   google_linked: boolean;
@@ -326,7 +331,7 @@ function SecurityPanel() {
                   {d.device} {d.current && <Badge tone="success">This device</Badge>}
                 </b>
                 <small>
-                  {d.ip ? `${d.ip} · ` : ""}last active {ago(d.last_active_at)} · signed in {formatDateTime(d.signed_in_at)}
+                  {d.ip && !isPrivateIp(d.ip) ? `${d.ip} · ` : ""}last active {ago(d.last_active_at)} · signed in {formatDateTime(d.signed_in_at)}
                   {d.remembered ? " · remembered for 30 days" : ""}
                 </small>
               </div>

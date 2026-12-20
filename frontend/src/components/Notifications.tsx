@@ -70,7 +70,7 @@ export function NotificationBell() {
             <button
               key={it.id}
               role="menuitem"
-              className={`bellItem ${it.read ? "" : "unread"}`}
+              className={`bellItem ${it.read ? "" : "isUnread"}`}
               onClick={() => {
                 if (!it.read) read.mutate(it.id);
                 setOpen(false);
