@@ -14,6 +14,7 @@ from app.models.account import (
     Workspace,
 )
 from app.models.ai import AiCall
+from app.models.billing import Payment, PaymentStatus
 from app.models.connection import Connection, ConnectionStatus
 from app.models.notification import Notification
 from app.models.team import Approval, ApprovalStatus, Invitation
@@ -31,6 +32,8 @@ from app.models.workflow import (
 )
 
 __all__ = [
+    "Payment",
+    "PaymentStatus",
     "Notification",
     "AiCall",
     "Approval",

@@ -18,7 +18,10 @@ export class ApiError extends Error {
   get fieldErrors(): Record<string, string> {
     if (this.code !== "validation_error" || !Array.isArray(this.details)) return {};
     return Object.fromEntries(
-      (this.details as Array<{ field: string; message: string }>).map((d) => [d.field, d.message.replace(/^Value error, /, "")]),
+      (this.details as Array<{ field: string; message: string }>).map((d) => [
+        d.field,
+        d.message.replace(/^Value error, /, ""),
+      ]),
     );
   }
   get retryAfter(): number | undefined {
@@ -68,7 +71,12 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     const err = data?.error ?? {};
-    throw new ApiError(res.status, err.code ?? "http_error", err.message ?? res.statusText, err.details);
+    throw new ApiError(
+      res.status,
+      err.code ?? "http_error",
+      err.message ?? res.statusText,
+      err.details,
+    );
   }
   return data as T;
 }
@@ -114,17 +122,47 @@ export type Member = {
   joined_at: string;
 };
 
-export type Health = { status: "ok" | "degraded"; version: string; checks: Record<string, "ok" | "error"> };
+export type Health = {
+  status: "ok" | "degraded";
+  version: string;
+  checks: Record<string, "ok" | "error">;
+};
 
 // ---- Workflows and runs (backend/app/api/v1/workflows.py, runs.py) -------------------------
 
 export type RunStatus =
-  | "queued" | "running" | "waiting" | "retrying" | "succeeded" | "failed" | "unknown" | "cancelled" | "timed_out";
-export type StepStatus = "running" | "waiting" | "retrying" | "succeeded" | "failed" | "skipped" | "unknown" | "cancelled";
+  | "queued"
+  | "running"
+  | "waiting"
+  | "retrying"
+  | "succeeded"
+  | "failed"
+  | "unknown"
+  | "cancelled"
+  | "timed_out";
+export type StepStatus =
+  | "running"
+  | "waiting"
+  | "retrying"
+  | "succeeded"
+  | "failed"
+  | "skipped"
+  | "unknown"
+  | "cancelled";
 export type WorkflowStatus = "draft" | "active" | "paused";
 
 export type FieldKind =
-  | "text" | "textarea" | "number" | "select" | "multiselect" | "toggle" | "time" | "json" | "keyvalue" | "rules" | "connection";
+  | "text"
+  | "textarea"
+  | "number"
+  | "select"
+  | "multiselect"
+  | "toggle"
+  | "time"
+  | "json"
+  | "keyvalue"
+  | "rules"
+  | "connection";
 
 export type FieldSpec = {
   key: string;
@@ -176,10 +214,20 @@ export type NodeTypeInfo = {
   defaults: Record<string, unknown>;
 };
 
-export type FlowNode = { id: string; type: string; name: string; config: Record<string, unknown>; position?: { x: number; y: number } | null };
+export type FlowNode = {
+  id: string;
+  type: string;
+  name: string;
+  config: Record<string, unknown>;
+  position?: { x: number; y: number } | null;
+};
 export type FlowEdge = { source: string; target: string; handle: string };
 export type Definition = { nodes: FlowNode[]; edges: FlowEdge[] };
-export type Issue = { message: string; node_id: string | null; kind?: "structure" | "settings" | "missing" };
+export type Issue = {
+  message: string;
+  node_id: string | null;
+  kind?: "structure" | "settings" | "missing";
+};
 
 export type WorkflowSummary = {
   id: string;
@@ -225,7 +273,12 @@ export type Template = {
   definition: Definition;
 };
 
-export type StepError = { code: string; message: string; kind: "retryable" | "permanent" | "unknown"; details?: Record<string, unknown> };
+export type StepError = {
+  code: string;
+  message: string;
+  kind: "retryable" | "permanent" | "unknown";
+  details?: Record<string, unknown>;
+};
 
 export type RunSummary = {
   id: string;
@@ -258,14 +311,29 @@ export type StepRecord = {
   input: unknown;
   output: unknown;
   error: StepError | null;
-  attempts: Array<{ number: number; status: string; error: StepError | null; wait_seconds: number | null; started_at: string; finished_at: string | null }>;
+  attempts: Array<{
+    number: number;
+    status: string;
+    error: StepError | null;
+    wait_seconds: number | null;
+    started_at: string;
+    finished_at: string | null;
+  }>;
   next_attempt_at: string | null;
   started_at: string | null;
   finished_at: string | null;
   duration_ms: number | null;
 };
 
-export type FixChange = { node_id: string; step_name: string; field: string; field_label: string; old: unknown; new: unknown; why: string };
+export type FixChange = {
+  node_id: string;
+  step_name: string;
+  field: string;
+  field_label: string;
+  old: unknown;
+  new: unknown;
+  why: string;
+};
 export type Explanation = {
   cause: string;
   fix: string;
@@ -277,8 +345,19 @@ export type Explanation = {
   model?: string;
   applied?: { by: string; new_run: string; published?: boolean };
 };
-export type AiStatus = { used: number; limit: number; configured: boolean; model: string; check?: { configured: boolean; ok: boolean; message: string; model?: string } };
-export type RunDetail = RunSummary & { input: Record<string, unknown>; definition: Definition; steps: StepRecord[]; explanation: Explanation | null };
+export type AiStatus = {
+  used: number;
+  limit: number;
+  configured: boolean;
+  model: string;
+  check?: { configured: boolean; ok: boolean; message: string; model?: string };
+};
+export type RunDetail = RunSummary & {
+  input: Record<string, unknown>;
+  definition: Definition;
+  steps: StepRecord[];
+  explanation: Explanation | null;
+};
 export type RunPage = { items: RunSummary[]; next_before: string | null };
 
 export type Stats = {
@@ -292,9 +371,25 @@ export type Stats = {
   attention: RunSummary[];
   recent: RunSummary[];
   duration: { median_seconds: number | null; p95_seconds: number | null };
-  by_workflow: Array<{ id: string; name: string; status: WorkflowStatus; runs: number; succeeded: number; failed: number; success_rate: number | null; median_seconds: number | null; last_run_at: string }>;
+  by_workflow: Array<{
+    id: string;
+    name: string;
+    status: WorkflowStatus;
+    runs: number;
+    succeeded: number;
+    failed: number;
+    success_rate: number | null;
+    median_seconds: number | null;
+    last_run_at: string;
+  }>;
   ai_calls: number;
-  impact: { tasks: number; minutes_saved: number; hours_saved: number; by_type: Record<string, number>; how: string };
+  impact: {
+    tasks: number;
+    minutes_saved: number;
+    hours_saved: number;
+    by_type: Record<string, number>;
+    how: string;
+  };
 };
 
 export type ConnectionInfo = {
@@ -308,7 +403,10 @@ export type ConnectionInfo = {
   last_error: string | null;
   connected_at: string;
 };
-export type ConnectionList = { items: ConnectionInfo[]; providers: { google: { configured: boolean; redirect_uri: string } } };
+export type ConnectionList = {
+  items: ConnectionInfo[];
+  providers: { google: { configured: boolean; redirect_uri: string } };
+};
 
 export const TERMINAL: RunStatus[] = ["succeeded", "failed", "unknown", "cancelled", "timed_out"];
 
@@ -323,7 +421,14 @@ export type Invitation = {
   last_sent_at: string;
   expires_at: string;
 };
-export type InvitePreview = { workspace_name: string; email: string; role: Role; invited_by: string | null; status: Invitation["status"]; has_account: boolean };
+export type InvitePreview = {
+  workspace_name: string;
+  email: string;
+  role: Role;
+  invited_by: string | null;
+  status: Invitation["status"];
+  has_account: boolean;
+};
 
 export type ApprovalStatus = "pending" | "approved" | "rejected" | "expired" | "cancelled";
 export type ApprovalItem = {
@@ -359,9 +464,18 @@ export type AuditItem = {
   ip: string | null;
 };
 export type AuditPage = { items: AuditItem[]; next_before: string | null };
-export type AlertSettings = { email_admins: boolean; slack_connection_id: string | null; weekly_summary?: boolean };
+export type AlertSettings = {
+  email_admins: boolean;
+  slack_connection_id: string | null;
+  weekly_summary?: boolean;
+};
 
-export type Meter = { used: number; limit: number | null; percent: number | null; state: "ok" | "warning" | "full" };
+export type Meter = {
+  used: number;
+  limit: number | null;
+  percent: number | null;
+  state: "ok" | "warning" | "full";
+};
 export type PlanInfo = {
   key: string;
   label: string;
@@ -380,4 +494,38 @@ export type Usage = {
   meters: { runs: Meter; active_workflows: Meter; seats: Meter; ai_calls: Meter };
   daily_runs: Array<{ date: string; runs: number }>;
   plans: PlanInfo[];
+  /** End of the period paid for through Razorpay (null on Starter or a plan set directly). */
+  paid_until: string | null;
+  payments: { enabled: boolean; test_mode: boolean | null };
+};
+export type Payment = {
+  id: string;
+  receipt: string;
+  plan: string;
+  status: "created" | "paid" | "failed";
+  amount_paise: number;
+  gst_paise: number;
+  total_paise: number;
+  test_mode: boolean;
+  order_id: string | null;
+  payment_id: string | null;
+  method: string | null;
+  failure_reason: string | null;
+  created_at: string;
+  paid_at: string | null;
+  period_start: string | null;
+  period_end: string | null;
+};
+export type CheckoutOrder = {
+  payment: Payment;
+  checkout: {
+    key: string;
+    order_id: string;
+    amount: number;
+    currency: string;
+    name: string;
+    description: string;
+    prefill: { name: string; email: string };
+    notes: Record<string, string>;
+  };
 };

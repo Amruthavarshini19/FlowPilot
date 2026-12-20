@@ -94,7 +94,7 @@ def _meter(used: int, limit: int | None) -> dict:
 
 
 def usage(db: Session, ws: Workspace) -> dict:
-    from app.services import ai
+    from app.services import ai, billing
 
     p = spec(ws)
     start, end = period(ws)
@@ -119,6 +119,8 @@ def usage(db: Session, ws: Workspace) -> dict:
         },
         "daily_runs": days,
         "plans": [plan_info(x) for x in PLANS.values()],
+        "paid_until": ws.plan_paid_until,
+        "payments": billing.status(),
     }
 
 
@@ -196,12 +198,16 @@ def check_seat(db: Session, ws: Workspace) -> None:
 
 
 def change_plan(db: Session, ws: Workspace, plan: Plan, user, ip: str | None = None) -> None:
-    from app.services import audit
+    from app.services import audit, billing
 
+    if plan != Plan.starter and billing.configured():
+        raise AppError(f"Pay for {PLANS[plan].label} with Razorpay to switch to it.", code="payment_required",
+                       status_code=402)  # fmt: skip
     old = ws.plan
     if old == plan:
         return
     ws.plan = plan
+    ws.plan_paid_until = None
     audit.record(db, "workspace.plan_changed", actor_id=user.id, workspace_id=ws.id, object_type="workspace",
                  object_id=ws.id, summary={"from": old.value, "to": plan.value}, ip=ip)  # fmt: skip
 

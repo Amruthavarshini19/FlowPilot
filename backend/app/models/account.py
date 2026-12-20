@@ -71,6 +71,9 @@ class Workspace(UUIDPk, Timestamps, Base):
 
     name: Mapped[str] = mapped_column(String(120))
     plan: Mapped[Plan] = mapped_column(_enum(Plan, "plan"), default=Plan.starter)
+    # When a paid plan was bought through Razorpay: the end of the paid period. Past it, the workspace goes back
+    # to Starter. Empty for Starter and for plans an admin set directly (no payments configured).
+    plan_paid_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     timezone: Mapped[str] = mapped_column(String(64), default="Asia/Kolkata")
     team_size: Mapped[str | None] = mapped_column(String(20))
     # What the team wants to automate (from onboarding); drives suggested templates.

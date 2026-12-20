@@ -5,6 +5,7 @@ from app.api.v1 import (
     approvals,
     audit,
     auth,
+    billing,
     connections,
     health,
     hooks,
@@ -23,6 +24,7 @@ api_router.include_router(health.router)
 api_router.include_router(auth.router)
 api_router.include_router(me.router)
 api_router.include_router(workspaces.router)
+api_router.include_router(billing.router)
 api_router.include_router(workflows.router)
 api_router.include_router(runs.router)
 api_router.include_router(hooks.router)

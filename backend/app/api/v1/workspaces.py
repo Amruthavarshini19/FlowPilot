@@ -81,7 +81,8 @@ class PlanIn(BaseModel):
 
 @router.put("/{workspace_id}/plan")
 def set_plan(body: PlanIn, request: Request, access: Admin, db: DB) -> dict:
-    """Payments aren't connected yet, so admins switch plan directly; every change is in the audit log."""
+    """Switch plan directly. With Razorpay set up, paid plans are bought through billing/orders instead, and
+    this only moves a workspace down to Starter. Every change is in the audit log."""
     from app.models import Plan
     from app.services import plans
 

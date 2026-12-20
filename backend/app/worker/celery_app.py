@@ -30,6 +30,8 @@ celery_app.conf.update(
         "engine-sweep": {"task": "engine.sweep", "schedule": 5.0},
         # Run data is kept as long as the workspace's plan says (7/30/90 days).
         "plans-retention": {"task": "plans.retention", "schedule": 6 * 3600.0},
+        # Paid plan periods that ended go back to Starter; admins are reminded 3 days before.
+        "billing-expire": {"task": "billing.expire", "schedule": 3600.0},
         # Monday 9:05 AM IST: the weekly summary email to admins.
         "weekly-summary": {"task": "reports.weekly", "schedule": crontab(minute=5, hour=9, day_of_week=1)},
     },

@@ -116,3 +116,15 @@ def weekly_summaries() -> int:
 
     with SessionLocal() as db:
         return weekly.send_all(db)
+
+
+@celery_app.task(name="billing.expire", ignore_result=True)
+def billing_expire() -> dict:
+    """Hourly: end paid periods that are over (back to Starter) and remind admins 3 days before."""
+    from app.db.session import SessionLocal
+    from app.services import billing
+
+    with SessionLocal() as db:
+        out = billing.expire_and_remind(db)
+        db.commit()
+        return out

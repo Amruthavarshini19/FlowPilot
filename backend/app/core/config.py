@@ -56,6 +56,11 @@ class Settings(BaseSettings):
         "meta-llama/llama-4-maverick-17b-128e-instruct", "openai/gpt-oss-20b", "llama-3.1-8b-instant",
     ])  # fmt: skip
 
+    # Razorpay (plan payments). Test keys start with rzp_test_; nothing is charged in test mode.
+    razorpay_key_id: str | None = None
+    razorpay_key_secret: SecretStr | None = None
+    razorpay_api_base: str = "https://api.razorpay.com/v1"  # tests point this at a local stand-in
+
     # Bearer token for /api/v1/health/metrics (platform metrics). Required in production.
     metrics_token: SecretStr | None = None
 
