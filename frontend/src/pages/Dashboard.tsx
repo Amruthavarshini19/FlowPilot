@@ -203,6 +203,18 @@ export function Dashboard() {
         <Stat label="Needs attention" value={s ? String(s.needs_attention) : "–"} note={s?.needs_attention ? "Replay or dismiss them" : "All clear"} icon={<AlertTriangle />} tone={s?.needs_attention ? "bad" : ""} />
         <Stat label="Live workflows" value={s ? String(s.active_workflows) : "–"} note={s ? `${s.total_workflows} in total` : ""} icon={<Workflow />} />
       </div>
+      {s && s.impact.tasks > 0 && (
+        <article className="panel impactBanner">
+          <Sparkles />
+          <div>
+            <b>
+              FlowPilot did {formatNumber(s.impact.tasks)} tasks for you in the last {days} days, about{" "}
+              {s.impact.hours_saved >= 1 ? `${s.impact.hours_saved} hours` : `${s.impact.minutes_saved} minutes`} of work.
+            </b>
+            <small>{s.impact.how}</small>
+          </div>
+        </article>
+      )}
 
       <div className="dashboardGrid">
         <article className="panel chartPanel">

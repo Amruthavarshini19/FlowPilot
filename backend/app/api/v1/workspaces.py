@@ -42,6 +42,7 @@ def list_members(access: Viewer, db: DB) -> list[MemberOut]:
 class AlertSettings(BaseModel):
     email_admins: bool = True
     slack_connection_id: uuid.UUID | None = None
+    weekly_summary: bool = True  # a Monday-morning email to admins
 
 
 @router.get("/{workspace_id}/alerts", response_model=AlertSettings)
@@ -124,3 +125,17 @@ def getting_started(access: Viewer, db: DB) -> dict:
          "link": "/team", "done": members > 1 or has(select(Invitation.id).where(Invitation.workspace_id == ws.id))},
     ]  # fmt: skip
     return {"steps": steps, "done": sum(s["done"] for s in steps), "total": len(steps)}
+
+
+@router.post("/{workspace_id}/weekly-summary/send")
+def send_weekly_summary(access: Admin, db: DB) -> dict:
+    """Send this week's summary to me now (to see what it looks like)."""
+    from app.core import ratelimit
+    from app.services import weekly
+
+    ratelimit.hit(f"weekly-now:{access.user.id}", limit=5, window_seconds=3600)
+    sent = weekly.send_for(db, access.workspace, [access.user.email], force=True)
+    if not sent:
+        raise AppError("Nothing happened in the last 7 days, so there's nothing to summarise yet.",
+                       code="nothing_to_report")  # fmt: skip
+    return {"sent_to": access.user.email}

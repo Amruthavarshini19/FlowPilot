@@ -57,6 +57,10 @@ class Wait:
     output: dict
 
 
+ADVANCED_FIELDS = {"idempotency_field", "signature_required", "timeout_seconds", "safe_to_repeat", "send_in_test",
+                   "retries", "query", "headers", "body_type"}  # fmt: skip
+
+
 def _field(key: str, label: str, kind: str, **extra) -> dict:
     return {"key": key, "label": label, "kind": kind, **extra}
 
@@ -85,7 +89,8 @@ class NodeType:
             "icon": cls.icon,
             "handles": cls.handles,
             "dynamic_handles": cls.dynamic_handles,
-            "fields": cls.fields,
+            # "advanced" settings are tucked away in the editor's simple view.
+            "fields": [{**f, "advanced": True} if f["key"] in ADVANCED_FIELDS else f for f in cls.fields],
             "defaults": cls.Config().model_dump(mode="json"),
         }
 

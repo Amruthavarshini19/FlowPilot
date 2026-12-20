@@ -93,7 +93,14 @@ function ConnectionPicker({ value, onChange, provider }: { value: string; onChan
   );
 }
 
-export function Field({ field, value, onChange, disabled }: { field: FieldSpec; value: unknown; onChange: (v: unknown) => void; disabled?: boolean }) {
+export function Field({ field, value, onChange, disabled, picker }: {
+  field: FieldSpec;
+  value: unknown;
+  onChange: (v: unknown) => void;
+  disabled?: boolean;
+  /** Shown beside text fields that accept {{ data }}: inserts the picked value at the end. */
+  picker?: (insert: (text: string) => void) => React.ReactNode;
+}) {
   const id = `f-${field.key}`;
   let input: React.ReactNode;
   switch (field.kind) {
@@ -169,10 +176,14 @@ export function Field({ field, value, onChange, disabled }: { field: FieldSpec; 
   }
   return (
     <div className={`field kind-${field.kind}`}>
-      <label htmlFor={id}>
-        {field.label}
-        {field.required && <span className="req"> *</span>}
-      </label>
+      <div className="fieldLabelRow">
+        <label htmlFor={id}>
+          {field.label}
+          {field.required && <span className="req"> *</span>}
+        </label>
+        {picker && field.template && !disabled && ["text", "textarea", "json", undefined].includes(field.kind as string) &&
+          picker((text) => onChange(`${String(value ?? "")}${String(value ?? "").length && !String(value).endsWith(" ") ? " " : ""}${text}`))}
+      </div>
       {input}
       {field.help && <small className="fieldHelp">{field.help}</small>}
     </div>

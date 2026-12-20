@@ -142,6 +142,26 @@ export type FieldSpec = {
   rows?: number;
   provider?: string;
   key_label?: string;
+  advanced?: boolean;
+};
+
+export type Variable = { path: string; example: unknown; filter?: string };
+export type Variables = {
+  trigger: Variable[];
+  steps: Array<{ id: string; name: string; fields: Variable[] }>;
+  general: Variable[];
+  from_run: string | null;
+  has_sample: boolean;
+};
+export type StepTest = {
+  ok: boolean;
+  step: { id: string; name: string };
+  used: { trigger: string; steps_from_run: string | null };
+  input?: unknown;
+  output?: unknown;
+  handle?: string | null;
+  error?: { code: string; message: string; kind: string };
+  duration_ms: number;
 };
 
 export type NodeTypeInfo = {
@@ -176,6 +196,9 @@ export type WorkflowSummary = {
   runs_7d?: number;
   success_rate_7d?: number | null;
   attention?: number;
+  last_failure_at?: string | null;
+  last_status?: string | null;
+  health?: "healthy" | "unsteady" | "failing" | "attention" | "idle";
 };
 
 export type WorkflowDetail = WorkflowSummary & {
@@ -271,6 +294,7 @@ export type Stats = {
   duration: { median_seconds: number | null; p95_seconds: number | null };
   by_workflow: Array<{ id: string; name: string; status: WorkflowStatus; runs: number; succeeded: number; failed: number; success_rate: number | null; median_seconds: number | null; last_run_at: string }>;
   ai_calls: number;
+  impact: { tasks: number; minutes_saved: number; hours_saved: number; by_type: Record<string, number>; how: string };
 };
 
 export type ConnectionInfo = {
@@ -335,7 +359,7 @@ export type AuditItem = {
   ip: string | null;
 };
 export type AuditPage = { items: AuditItem[]; next_before: string | null };
-export type AlertSettings = { email_admins: boolean; slack_connection_id: string | null };
+export type AlertSettings = { email_admins: boolean; slack_connection_id: string | null; weekly_summary?: boolean };
 
 export type Meter = { used: number; limit: number | null; percent: number | null; state: "ok" | "warning" | "full" };
 export type PlanInfo = {

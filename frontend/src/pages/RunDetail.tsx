@@ -7,6 +7,9 @@ import { FormError } from "@/components/forms";
 import { Json, RunStatusBadge, StatusIcon, TRIGGER_LABEL, ago, duration, until } from "@/components/run";
 import { api, TERMINAL, type Explanation, type RunDetail as Run, type RunSummary, type StepRecord } from "@/lib/api";
 import { handleLabel } from "@/lib/handles";
+import { runStory } from "@/lib/story";
+import { Term } from "@/components/Term";
+import { useViewMode } from "@/lib/viewMode";
 import { formatDateTime } from "@/lib/format";
 import { useNodeTypes, useRun, useWs } from "@/lib/queries";
 import { FlowCanvas, type StepStatus } from "@/components/canvas";
@@ -30,6 +33,7 @@ const KIND_HELP = {
 };
 
 function StepCard({ step, open, onToggle }: { step: StepRecord; open: boolean; onToggle: () => void }) {
+  const mode = useViewMode();
   const [tab, setTab] = useState<"output" | "input" | "attempts">(step.error ? "attempts" : "output");
   const failed = ["failed", "unknown"].includes(step.status);
   return (
@@ -69,7 +73,7 @@ function StepCard({ step, open, onToggle }: { step: StepRecord; open: boolean; o
       {open && (
         <div className="stepBody">
           <div className="tabs small">
-            {(["output", "input", "attempts"] as const).map((t) => (
+            {(mode === "advanced" ? (["output", "input", "attempts"] as const) : (["output", "attempts"] as const)).map((t) => (
               <button key={t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>
                 {t === "output" ? "Output" : t === "input" ? "Settings used" : `Attempts (${step.attempts.length})`}
               </button>
@@ -109,7 +113,7 @@ function AiStepSummary({ step }: { step: StepRecord }) {
     return (
       <div className="aiResult">
         <Badge tone={o.needs_review ? "warning" : "info"}>{String(o.label ?? "No label")}</Badge>
-        <span className={`confidence ${conf >= 85 ? "high" : conf >= Number(o.threshold ?? 70) ? "ok" : "low"}`}>{conf}% sure</span>
+        <span className={`confidence ${conf >= 85 ? "high" : conf >= Number(o.threshold ?? 70) ? "ok" : "low"}`}><Term name="confidence">{conf}% sure</Term></span>
         {o.urgency === "high" && <Badge tone="error">Urgent</Badge>}
         {o.needs_review ? <small>Below {String(o.threshold)}%: sent to Needs review instead of guessing.</small> : null}
         {o.reason ? <p>{String(o.reason)}</p> : null}
@@ -356,7 +360,7 @@ export function RunDetail() {
         <div className="attentionBanner">
           <AlertTriangle />
           <div>
-            <b>{r.status === "unknown" ? "Check before replaying" : "Needs attention"}</b>
+            <b>{r.status === "unknown" ? <Term name="unknown outcome">Check before replaying</Term> : <Term name="needs attention">Needs attention</Term>}</b>
             <p>{r.attention_reason}</p>
           </div>
           {canEdit && (
@@ -371,6 +375,17 @@ export function RunDetail() {
           )}
         </div>
       )}
+
+      <section className="panel runStory" aria-label="What happened">
+        <h3>What happened</h3>
+        <ol>
+          {runStory(r).map((l, i) => (
+            <li key={i} className={l.tone}>
+              {l.text}
+            </li>
+          ))}
+        </ol>
+      </section>
 
       {nodeTypes.data && r.definition?.nodes?.length > 0 && (
         <section className="runCanvas" aria-label="Workflow map for this run">

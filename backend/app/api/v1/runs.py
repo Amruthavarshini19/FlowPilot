@@ -167,7 +167,10 @@ def stats(access: Viewer, db: DB, days: int = Query(default=7, ge=1, le=90)) -> 
 
     ai_calls = db.scalar(select(func.count()).select_from(AiCall).where(
         AiCall.workspace_id == ws.id, AiCall.created_at >= since, AiCall.status == "ok")) or 0  # fmt: skip
+    from app.services.impact import impact
+
     return {
+        "impact": impact(db, ws.id, since),
         "duration": {
             "median_seconds": round(float(p50), 1) if p50 is not None else None,
             "p95_seconds": round(float(p95), 1) if p95 is not None else None,

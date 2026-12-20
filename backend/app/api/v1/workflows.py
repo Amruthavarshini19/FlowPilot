@@ -194,3 +194,25 @@ def run_now(workflow_id: uuid.UUID, body: RunInputIn, access: Editor, db: DB) ->
     db.commit()
     run_service.enqueue(run)
     return run_service.run_summary(run, wf.name)
+
+
+class StepTestIn(BaseModel):
+    config: dict | None = None  # the settings as currently typed (may be unsaved)
+    body: dict | None = None  # trigger data to use instead of the saved sample
+
+
+@router.post("/workflows/{workflow_id}/steps/{node_id}/test")
+def test_step(workflow_id: uuid.UUID, node_id: str, body: StepTestIn, access: Editor, db: DB) -> dict:
+    """Try one step with sample data and the latest run's earlier outputs. Nothing is saved as a run."""
+    from app.services import step_test
+
+    ratelimit.hit(f"step-test:{access.user.id}", limit=120, window_seconds=3600)
+    wf = wf_service.get_workflow(db, access.workspace, workflow_id)
+    return step_test.test_step(db, wf, access.user, node_id, config=body.config, body=body.body)
+
+
+@router.get("/workflows/{workflow_id}/variables")
+def list_variables(workflow_id: uuid.UUID, access: Viewer, db: DB) -> dict:
+    from app.services import step_test
+
+    return step_test.variables(db, wf_service.get_workflow(db, access.workspace, workflow_id))

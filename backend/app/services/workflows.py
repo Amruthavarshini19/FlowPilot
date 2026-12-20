@@ -13,7 +13,7 @@ from app.core.errors import AppError, Conflict, NotFound
 from app.engine import clock, templates
 from app.engine.graph import Definition, Graph, validate
 from app.engine.nodes import NODE_TYPES, ScheduleConfig
-from app.models import Run, RunStatus, User, Workflow, WorkflowStatus, WorkflowVersion, Workspace
+from app.models import TERMINAL_RUN_STATUSES, Run, RunStatus, User, Workflow, WorkflowStatus, WorkflowVersion, Workspace
 from app.services import audit
 
 LISTEN_WINDOW = timedelta(minutes=5)
@@ -225,6 +225,9 @@ def summaries(db: Session, workspace: Workspace) -> list[dict]:
                     case((Run.status.in_([RunStatus.failed, RunStatus.unknown, RunStatus.timed_out]), 1), else_=0)
                 ).label("bad"),  # fmt: skip
                 func.sum(case((Run.needs_attention, 1), else_=0)).label("attention"),
+                func.max(
+                    case((Run.status.in_([RunStatus.failed, RunStatus.unknown, RunStatus.timed_out]), Run.created_at))
+                ).label("last_failure"),
             )
             .where(Run.workspace_id == workspace.id, Run.created_at >= since, Run.is_test.is_(False))
             .group_by(Run.workflow_id)
@@ -232,18 +235,37 @@ def summaries(db: Session, workspace: Workspace) -> list[dict]:
     )
     versions = dict(db.execute(select(WorkflowVersion.id, WorkflowVersion.number).join(
         Workflow, Workflow.active_version_id == WorkflowVersion.id).where(Workflow.workspace_id == workspace.id)).all())  # fmt: skip  # noqa: E501
+    last_status = dict(db.execute(
+        select(Run.workflow_id, Run.status).distinct(Run.workflow_id)
+        .where(Run.workspace_id == workspace.id, Run.is_test.is_(False), Run.status.in_(TERMINAL_RUN_STATUSES))
+        .order_by(Run.workflow_id, Run.created_at.desc())).all())  # fmt: skip
     out = []
     for wf in db.scalars(
         select(Workflow).where(Workflow.workspace_id == workspace.id).order_by(Workflow.updated_at.desc())
     ):
         s = stats.get(wf.id)
         finished = (s.ok or 0) + (s.bad or 0) if s else 0
+        rate = round(100 * (s.ok or 0) / finished, 1) if finished else None
+        last = last_status.get(wf.id)
+        if s and s.attention:
+            health = "attention"  # something is waiting for a person to look at it
+        elif last in (RunStatus.failed, RunStatus.unknown, RunStatus.timed_out):
+            health = "failing"
+        elif rate is not None and rate < 95:
+            health = "unsteady"
+        elif rate is not None or last is not None:
+            health = "healthy"
+        else:
+            health = "idle"
         out.append(
             {
                 **workflow_base(wf, versions.get(wf.active_version_id)),
                 "runs_7d": s.runs if s else 0,
-                "success_rate_7d": round(100 * (s.ok or 0) / finished, 1) if finished else None,
+                "success_rate_7d": rate,
                 "attention": s.attention if s else 0,
+                "last_failure_at": s.last_failure if s else None,
+                "last_status": last.value if last else None,
+                "health": health,
             }
         )
     return out

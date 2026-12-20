@@ -16,17 +16,20 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { Badge, Button } from "@/components/ui";
 import { FormError } from "@/components/forms";
 import { Field, visible } from "@/components/fields";
 import { FlowCanvas, edgeId, freezePositions } from "@/components/canvas";
 import { NodeIcon, WorkflowStatusBadge, ago, until } from "@/components/run";
-import { api, type Definition, type FlowNode, type NodeTypeInfo, type RunSummary, type WorkflowDetail } from "@/lib/api";
+import { api, type Definition, type FlowNode, type NodeTypeInfo, type RunSummary, type StepTest, type Variables, type WorkflowDetail } from "@/lib/api";
+import { VariablePicker } from "@/components/VariablePicker";
+import { Term } from "@/components/Term";
+import { useViewMode } from "@/lib/viewMode";
 import { formatDateTime } from "@/lib/format";
 import { useNodeTypes, useWorkflow, useWs } from "@/lib/queries";
-import { handlesFor } from "@/lib/handles";
+import { handleLabel, handlesFor } from "@/lib/handles";
 
 // ---- Graph editing helpers -------------------------------------------------------------
 
@@ -187,6 +190,63 @@ function RunDialog({ title, initial, onRun, onClose, pending, error, note }: {
 
 // ---- The page ------------------------------------------------------------------------------
 
+const NOT_ALONE = ["logic.delay", "logic.approval", "logic.loop"];
+
+/** "Test this step": run just this step with the sample data and the latest run's earlier outputs. */
+function StepTester({ base, workflowId, node, type, onDone }: { base: string; workflowId: string; node: FlowNode; type: NodeTypeInfo; onDone: () => void }) {
+  const typeLabel = type.label;
+  const [result, setResult] = useState<StepTest | null>(null);
+  const mode = useViewMode();
+  const t = useMutation({
+    mutationFn: () => api<StepTest>(`${base}/workflows/${workflowId}/steps/${node.id}/test`, { method: "POST", body: { config: node.config } }),
+    onSuccess: (r) => {
+      setResult(r);
+      onDone();
+    },
+  });
+  useEffect(() => setResult(null), [node.id]);
+  if (NOT_ALONE.includes(node.type)) return <p className="hint">This step waits or repeats other steps, so try it with a full test run.</p>;
+  const sends = ["action.email", "action.slack", "action.http", "sheets.add_row", "sheets.update_row"].includes(node.type);
+  return (
+    <div className="stepTester">
+      <div className="buttonRow">
+        <Button variant="secondary" onClick={() => t.mutate()} disabled={t.isPending}>
+          <Play /> {t.isPending ? "Testing…" : "Test this step"}
+        </Button>
+        <small>
+          Uses your sample data{sends ? (node.type === "action.email" ? "; the email goes only to you, marked [TEST]" : "; it only sends if this step is allowed to in tests") : ""}.
+        </small>
+      </div>
+      <FormError error={t.error} />
+      {result && (
+        <div className={`testResult ${result.ok ? "ok" : "bad"}`}>
+          <b>
+            {result.ok ? <Check /> : <AlertTriangle />} {result.ok ? `${typeLabel} worked` : "It didn't work"}
+            {result.handle && result.handle !== "next" ? ` · went down “${handleLabel(result.handle, type, node.config)}”` : ""} · {result.duration_ms} ms
+          </b>
+          {result.error && <p>{result.error.message}</p>}
+          <small>
+            Data used: {result.used.trigger}
+            {result.used.steps_from_run ? `, earlier steps from ${result.used.steps_from_run}` : ", no earlier run yet"}.
+          </small>
+          {result.ok && (
+            <>
+              <label>What it produced</label>
+              <pre className="jsonBlock small">{JSON.stringify(result.output, null, 2)}</pre>
+            </>
+          )}
+          {mode === "advanced" && result.input !== undefined && (
+            <details>
+              <summary>Settings after filling in the data</summary>
+              <pre className="jsonBlock small">{JSON.stringify(result.input, null, 2)}</pre>
+            </details>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function WorkflowEditor() {
   const { workflowId } = useParams();
   const navigate = useNavigate();
@@ -196,6 +256,12 @@ export function WorkflowEditor() {
   const [aiNotes, setAiNotes] = useState<string[] | null>(() => (location.state as { aiNotes?: string[] } | null)?.aiNotes ?? null);
   const wf = useWorkflow(workflowId);
   const nodeTypes = useNodeTypes();
+  const mode = useViewMode();
+  const vars = useQuery({
+    queryKey: ["variables", base, workflowId],
+    queryFn: () => api<Variables>(`${base}/workflows/${workflowId}/variables`),
+    enabled: !!base && !!workflowId,
+  });
   const types = useMemo(() => Object.fromEntries((nodeTypes.data ?? []).map((t) => [t.type, t])), [nodeTypes.data]);
 
   const [def, setDef] = useState<Definition | null>(null);
@@ -288,6 +354,17 @@ export function WorkflowEditor() {
   );
   const blocking = saveState === "saving" || saveState === "dirty";
 
+  // Only steps that run before this one can be used in it.
+  const upstream = new Set<string>();
+  if (node) {
+    const stack = def.edges.filter((e) => e.target === node.id).map((e) => e.source);
+    while (stack.length) {
+      const id = stack.pop()!;
+      if (upstream.has(id)) continue;
+      upstream.add(id);
+      stack.push(...def.edges.filter((e) => e.target === id).map((e) => e.source));
+    }
+  }
   const setNode = (patch: Partial<FlowNode>) => update({ ...def, nodes: def.nodes.map((n) => (n.id === node!.id ? { ...n, ...patch } : n)) });
   const setConfig = (k: string, v: unknown) => setNode({ config: { ...node!.config, [k]: v } });
   const canvasEdit = {
@@ -321,7 +398,7 @@ export function WorkflowEditor() {
               onChange={(e) => { setName(e.target.value); if (e.target.value.trim()) queueSave({ name: e.target.value.trim() }); }} /> {/* prettier-ignore */}
             <span className="editorMeta">
               <WorkflowStatusBadge status={w.status} />
-              {w.active_version ? <span>Live version v{w.active_version}</span> : <span>Never published</span>}
+              {w.active_version ? <span><Term name="version">Live version v{w.active_version}</Term></span> : <span>Never published</span>}
               {w.has_unpublished_changes && w.active_version && <Badge tone="warning">Unpublished changes</Badge>}
               <span className={`saveState ${saveState}`}>
                 {saveState === "saving" ? "Saving…" : saveState === "dirty" ? "Unsaved" : saveState === "error" ? "Couldn't save. Check your connection." : "Draft saved"}
@@ -499,7 +576,7 @@ export function WorkflowEditor() {
                 )}
                 {node.type === "trigger.webhook" && (
                   <div className="triggerBox">
-                    <label>Webhook URL</label>
+                    <label><Term name="webhook">Webhook URL</Term></label>
                     <Copyable text={w.webhook_url} label="webhook URL" />
                     <small className="fieldHelp">
                       Send a POST with JSON or form data. {w.status === "active" && w.trigger_type === "webhook" ? "Live: every request starts a run." : "Not live yet. Publish, or listen for one test event."}
@@ -509,9 +586,9 @@ export function WorkflowEditor() {
                         <Button variant="secondary" onClick={() => action.mutate({ path: "listen" })} disabled={w.listening}>
                           <Radio /> {w.listening ? `Listening… (${until(w.listen_until!)} left)` : "Listen for a test event"}
                         </Button>
-                        <Button variant="ghost" onClick={async () => setSecret((await api<{ secret: string }>(`${base}/workflows/${workflowId}/webhook-secret`)).secret)}>
+                        {mode === "advanced" && <Button variant="ghost" onClick={async () => setSecret((await api<{ secret: string }>(`${base}/workflows/${workflowId}/webhook-secret`)).secret)}>
                           <Eye /> Signing secret
-                        </Button> {/* prettier-ignore */}
+                        </Button>} {/* prettier-ignore */}
                       </div>
                     )}
                     {secret && <Copyable text={secret} label="signing secret" />}
@@ -526,10 +603,18 @@ export function WorkflowEditor() {
                 {node.type === "trigger.schedule" && w.status === "active" && w.next_run_at && (
                   <p className="hint">Next run: {formatDateTime(w.next_run_at)} ({until(w.next_run_at)} from now)</p>
                 )}
-                {nt.fields.filter((f) => visible(f, node.config)).map((f) => (
-                  <Field key={f.key} field={f} value={node.config[f.key]} onChange={(v) => setConfig(f.key, v)} />
+                {nt.fields.filter((f) => visible(f, node.config) && (mode === "advanced" || !f.advanced)).map((f) => (
+                  <Field key={f.key} field={f} value={node.config[f.key]} onChange={(v) => setConfig(f.key, v)}
+                    picker={(insert) => <VariablePicker vars={vars.data} before={upstream} onPick={insert} />} />
                 ))} {/* prettier-ignore */}
-                {nt.fields.some((f) => f.template) && (
+                {mode === "simple" && nt.fields.some((f) => f.advanced && visible(f, node.config)) && (
+                  <p className="hint">Retries, timeouts and other advanced settings are hidden in Simple view. Switch to Advanced (your menu, bottom left) to change them.</p>
+                )}
+                {canEdit && !isTrigger && (
+                  <StepTester base={base} workflowId={workflowId!} node={node} type={nt}
+                    onDone={() => qc.invalidateQueries({ queryKey: ["variables", base, workflowId] })} />
+                )} {/* prettier-ignore */}
+                {mode === "advanced" && nt.fields.some((f) => f.template) && (
                   <div className="hint">
                     Use data from earlier: <code>{"{{ trigger.body.name }}"}</code>, <code>{"{{ steps.step_id.field }}"}</code>, inside loops{" "}
                     <code>{"{{ item.email }}"}</code>. Formats: <code>| inr</code> <code>| inr_paise</code> <code>| datetime_ist</code> <code>| phone_in</code>.

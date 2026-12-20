@@ -136,6 +136,14 @@ function NewWorkflowDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
+const HEALTH: Record<string, string> = {
+  healthy: "Healthy: recent runs succeeded",
+  unsteady: "Some recent runs failed",
+  failing: "The latest run failed",
+  attention: "Runs need attention",
+  idle: "No live runs yet",
+};
+
 export function Workflows() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -179,7 +187,16 @@ export function Workflows() {
               </IconTile>
               <WorkflowStatusBadge status={w.status} />
             </div>
-            <h3>{w.name}</h3>
+            <h3>
+              {w.health && <span className={`healthDot h-${w.health}`} title={HEALTH[w.health]} aria-label={HEALTH[w.health]} />}
+              {w.name}
+            </h3>
+            {w.health && w.health !== "healthy" && w.health !== "idle" && (
+              <p className={`healthNote h-${w.health}`}>
+                {HEALTH[w.health]}
+                {w.last_failure_at ? ` · last failure ${ago(w.last_failure_at)}` : ""}
+              </p>
+            )}
             <p>
               {TRIGGER_LABEL[w.trigger_type ?? ""] ?? "No trigger"}
               {w.active_version ? ` · v${w.active_version}` : ""}

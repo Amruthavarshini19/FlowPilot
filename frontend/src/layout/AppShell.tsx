@@ -18,6 +18,7 @@ import {
   Plus,
   Search,
   Settings,
+  SlidersHorizontal,
   Sun,
   Users,
   Workflow,
@@ -31,6 +32,7 @@ import { initials, planLabel, roleLabel } from "@/lib/format";
 import { useLogout, useMe, useWorkspace } from "@/lib/session";
 import { useLiveWorkspace } from "@/lib/live";
 import { useDismiss } from "@/lib/useDismiss";
+import { setViewMode, useViewMode } from "@/lib/viewMode";
 import { CommandPalette } from "@/components/CommandPalette";
 import { NotificationBell } from "@/components/Notifications";
 import { useApprovals, useRunCounts, useUsage, useWs } from "@/lib/queries";
@@ -124,6 +126,7 @@ function UserMenu() {
   const { data: me } = useMe();
   const { workspace } = useWorkspace();
   const logout = useLogout();
+  const mode = useViewMode();
   const [open, setOpen] = useState(false);
   const ref = useDismiss(open, () => setOpen(false));
   if (!me) return null;
@@ -142,6 +145,9 @@ function UserMenu() {
           <small className="menuLabel">{me.user.email}</small>
           <button role="menuitem" onClick={() => navigate("/settings")}>
             <Settings /> Profile & settings
+          </button>
+          <button role="menuitem" onClick={() => setViewMode(mode === "simple" ? "advanced" : "simple")} aria-pressed={mode === "advanced"}>
+            <SlidersHorizontal /> {mode === "simple" ? "Switch to Advanced view" : "Switch to Simple view"}
           </button>
           <button role="menuitem" onClick={() => logout.mutate()} disabled={logout.isPending}>
             <LogOut /> Log out

@@ -219,6 +219,12 @@ function AlertsForm() {
         {slack.map((c) => <option key={c.id} value={c.id}>{c.account}{c.status === "broken" ? " (needs reconnecting)" : ""}</option>)}
       </select>
       {slack.length === 0 && <small>Connect a Slack channel on the Connections page to use it here.</small>}
+      <h2 className="subHead">Weekly summary</h2>
+      <label className="checkbox">
+        <input type="checkbox" checked={form.weekly_summary ?? true} disabled={!isAdmin} onChange={(e) => setForm({ ...form, weekly_summary: e.target.checked })} />
+        Email admins a summary every Monday morning: runs, what needs attention, busiest workflows and time saved
+      </label>
+      {isAdmin && <WeeklyNow />}
       <FormError error={save.error} />
       {isAdmin ? (
         <div className="formActions">
@@ -352,6 +358,20 @@ function SecurityPanel() {
           </div>
         )}
       </article>
+    </div>
+  );
+}
+
+function WeeklyNow() {
+  const { base } = useWs();
+  const send = useMutation({ mutationFn: () => api<{ sent_to: string }>(`${base}/weekly-summary/send`, { method: "POST" }) });
+  return (
+    <div className="weeklyNow">
+      <Button type="button" variant="ghost" onClick={() => send.mutate()} disabled={send.isPending}>
+        {send.isPending ? "Sending…" : "Send me this week's summary now"}
+      </Button>
+      {send.data && <small>Sent to {send.data.sent_to}. It arrives in a minute.</small>}
+      <FormError error={send.error} />
     </div>
   );
 }

@@ -107,3 +107,12 @@ def retention() -> int:
 
     with SessionLocal() as db:
         return plans.apply_retention(db)
+
+
+@celery_app.task(name="reports.weekly", ignore_result=True)
+def weekly_summaries() -> int:
+    from app.db.session import SessionLocal
+    from app.services import weekly
+
+    with SessionLocal() as db:
+        return weekly.send_all(db)
