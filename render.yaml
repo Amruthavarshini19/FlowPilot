@@ -7,8 +7,11 @@
 #     10 minutes. 750 free hours a month covers one service running all month.
 #   - SMTP ports are blocked: email goes through Brevo's HTTPS API.
 #   - Free Postgres is deleted after 30 days, so the database is on Supabase (DATABASE_URL).
-#   - Free Key Value (Redis) is in memory only; a restart empties the job queue, and the sweeper re-queues
-#     unfinished runs from the database.
+#   - Redis: a workspace gets ONE free Key Value instance. This workspace's is shared with another app
+#     (taskflow-redis), so FlowPilot uses its own logical database: REDIS_URL = that instance's Internal URL
+#     with /1 at the end. Free Key Value is in memory only; a restart empties the job queue, and the sweeper
+#     re-queues unfinished runs from the database.
+#   - Free instance hours (750/month) are shared by every free web service in the workspace.
 services:
   - type: web
     name: flowpilot-api
@@ -29,11 +32,8 @@ services:
         generateValue: true
       - key: METRICS_TOKEN
         generateValue: true
-      - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: flowpilot-redis
-          property: connectionString
+      - key: REDIS_URL             # the shared Key Value's Internal URL + /1  (e.g. redis://red-xxxx:6379/1)
+        sync: false
       - key: DATABASE_URL          # Supabase "Session pooler" URI, pasted as shown (with your password in it)
         sync: false
       - key: FRONTEND_URL          # https://<your-app>.vercel.app
@@ -67,9 +67,3 @@ services:
       - key: DB_MAX_OVERFLOW
         value: "2"
 
-  - type: keyvalue
-    name: flowpilot-redis
-    plan: free
-    region: singapore
-    maxmemoryPolicy: noeviction    # never drop queued jobs to make room
-    ipAllowList: []                # reachable only from FlowPilot's own Render services
