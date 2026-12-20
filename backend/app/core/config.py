@@ -34,6 +34,15 @@ class Settings(BaseSettings):
     smtp_password: SecretStr | None = None
     smtp_use_tls: bool = False
     mail_from: str = "FlowPilot <no-reply@flowpilot.local>"
+    # "smtp" (Gmail, or the local test inbox) or "brevo" (HTTPS API: for hosts that block SMTP ports, like
+    # Render's free plan). MAIL_FROM's address must be a verified sender in Brevo.
+    email_provider: Literal["smtp", "brevo"] = "smtp"
+    brevo_api_key: SecretStr | None = None
+    brevo_api_base: str = "https://api.brevo.com/v3"  # tests point this at a local stand-in
+
+    # Database connections per process (API, and the worker). Small hosted databases allow few connections.
+    db_pool_size: int = 10
+    db_max_overflow: int = 10
 
     # Public address of this API, used in webhook URLs shown to users.
     public_url: str = "http://localhost:5173"

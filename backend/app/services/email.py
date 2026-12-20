@@ -36,6 +36,10 @@ def deliver(msg: OutgoingEmail) -> None:
         outbox.append(msg)
         return
 
+    if settings.email_provider == "brevo":
+        _deliver_brevo(msg)
+        return
+
     em = EmailMessage()
     name, addr = parseaddr(settings.mail_from)
     em["From"] = formataddr((name, addr))
@@ -57,6 +61,38 @@ def deliver(msg: OutgoingEmail) -> None:
             smtp.login(settings.smtp_user, settings.smtp_password.get_secret_value().replace(" ", ""))
         smtp.send_message(em)
     log.info("Email sent to %s: %s", msg.to, msg.subject)
+
+
+def _split(addresses: str | None) -> list[dict]:
+    out = []
+    for part in (addresses or "").split(","):
+        name, addr = parseaddr(part.strip())
+        if addr:
+            out.append({"email": addr, **({"name": name} if name else {})})
+    return out
+
+
+def _deliver_brevo(msg: OutgoingEmail) -> None:
+    """Send through Brevo's HTTPS API (works where SMTP ports are blocked). Raises so the task retries."""
+    import httpx
+
+    settings = get_settings()
+    if not settings.brevo_api_key:
+        raise RuntimeError("EMAIL_PROVIDER is brevo but BREVO_API_KEY isn't set.")
+    name, addr = parseaddr(settings.mail_from)
+    body: dict = {"sender": {"email": addr, "name": name or "FlowPilot"}, "to": _split(msg.to),
+                  "subject": msg.subject, "textContent": msg.text}  # fmt: skip
+    if msg.html:
+        body["htmlContent"] = msg.html
+    if msg.cc:
+        body["cc"] = _split(msg.cc)
+    if msg.reply_to:
+        body["replyTo"] = _split(msg.reply_to)[0]
+    res = httpx.post(f"{settings.brevo_api_base.rstrip('/')}/smtp/email", json=body, timeout=20,
+                     headers={"api-key": settings.brevo_api_key.get_secret_value(), "accept": "application/json"})  # fmt: skip
+    if res.status_code >= 400:
+        raise RuntimeError(f"Brevo refused the email ({res.status_code}): {res.text[:300]}")
+    log.info("Email sent via Brevo to %s: %s", msg.to, msg.subject)
 
 
 def queue(msg: OutgoingEmail) -> None:

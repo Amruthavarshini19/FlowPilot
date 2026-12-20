@@ -1,0 +1,75 @@
+# Render Blueprint for FlowPilot's backend on Render's FREE plan.
+# Dashboard: New + > Blueprint > pick this repo. Render asks for every value marked `sync: false`.
+#
+# Free-plan notes (checked Dec 2026):
+#   - Only web services are free, so the API, worker and scheduler run together (backend/start-hosted.sh).
+#   - Free web services sleep after 15 min without visitors: an uptime monitor pings /api/v1/health every
+#     10 minutes. 750 free hours a month covers one service running all month.
+#   - SMTP ports are blocked: email goes through Brevo's HTTPS API.
+#   - Free Postgres is deleted after 30 days, so the database is on Supabase (DATABASE_URL).
+#   - Free Key Value (Redis) is in memory only; a restart empties the job queue, and the sweeper re-queues
+#     unfinished runs from the database.
+services:
+  - type: web
+    name: flowpilot-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    dockerCommand: sh ./start-hosted.sh
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ENCRYPTION_KEY
+        generateValue: true
+      - key: METRICS_TOKEN
+        generateValue: true
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: flowpilot-redis
+          property: connectionString
+      - key: DATABASE_URL          # Supabase session pooler URI, with postgresql+psycopg:// at the start
+        sync: false
+      - key: FRONTEND_URL          # https://<your-app>.vercel.app
+        sync: false
+      - key: PUBLIC_URL            # same as FRONTEND_URL: webhooks and OAuth callbacks go through Vercel
+        sync: false
+      - key: CORS_ORIGINS          # ["https://<your-app>.vercel.app"]
+        sync: false
+      - key: EMAIL_PROVIDER
+        value: brevo
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM             # FlowPilot <the-verified-sender@...>
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: WORKER_CONCURRENCY
+        value: "4"
+      - key: DB_POOL_SIZE          # Supabase's free pooler allows few connections
+        value: "4"
+      - key: DB_MAX_OVERFLOW
+        value: "2"
+
+  - type: keyvalue
+    name: flowpilot-redis
+    plan: free
+    region: singapore
+    maxmemoryPolicy: noeviction    # never drop queued jobs to make room
+    ipAllowList: []                # reachable only from FlowPilot's own Render services

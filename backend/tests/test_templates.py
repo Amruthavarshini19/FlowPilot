@@ -187,6 +187,9 @@ def test_date_filters_read_indian_dates(frozen):
 def test_same_day_registration_skips_the_day_before_reminder(client, ws, fake_google, frozen):
     add_google_connection(ws)
     fake_google.sheets[SID] = {"Attendees": [["Ticket", "Registered", "Name", "Email", "Phone", "Status"]]}
+    # Start at 9 AM IST so "5 hours from now" is still today whenever the suite runs.
+    now_ist = clock.now().astimezone(IST)
+    frozen.advance(seconds=(now_ist.replace(hour=9, minute=0, second=0, microsecond=0) - now_ist).total_seconds())
     wf = _from_template(client, ws, "event_registration")
     email.outbox.clear()
     later_today = (clock.now() + timedelta(hours=5)).astimezone(IST).isoformat(timespec="minutes")
