@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { Check } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button } from "@/components/ui";
-import { FieldError, FormError } from "@/components/forms";
+import { Badge, Button } from "@/components/ui";
+import { ago } from "@/components/run";
+import { formatDateTime } from "@/lib/format";
+import { FieldError, FormError, PasswordInput } from "@/components/forms";
 import { ApiError, api, type AlertSettings, type Me, type Workspace } from "@/lib/api";
 import { useAlertSettings, useConnections, useWs } from "@/lib/queries";
 import { useNavigate } from "react-router-dom";
@@ -19,7 +21,7 @@ const TIMEZONES = [
 
 const TABS = ["Profile", "Workspace", "Failure alerts", "API keys & secrets", "Security"] as const;
 type Tab = (typeof TABS)[number];
-const READY: Tab[] = ["Profile", "Workspace", "Failure alerts", "API keys & secrets"];
+const READY: Tab[] = ["Profile", "Workspace", "Failure alerts", "API keys & secrets", "Security"];
 
 function Saved({ show }: { show: boolean }) {
   return show ? (
@@ -148,7 +150,10 @@ function WorkspaceForm() {
 }
 
 export function Settings() {
-  const [tab, setTab] = useState<Tab>("Profile");
+  const [tab, setTab] = useState<Tab>(() => {
+    const t = new URLSearchParams(window.location.search).get("tab");
+    return (TABS as readonly string[]).includes(t ?? "") ? (t as Tab) : "Profile";
+  });
   return (
     <>
       <div className="pageHeading">
@@ -170,6 +175,7 @@ export function Settings() {
         {tab === "Workspace" && <WorkspaceForm />}
         {tab === "Failure alerts" && <AlertsForm />}
         {tab === "API keys & secrets" && <SecretsPointer />}
+        {tab === "Security" && <SecurityPanel />}
         {!READY.includes(tab) && (
           <article className="panel settingsForm">
             <h2>{tab}</h2>
@@ -234,5 +240,113 @@ function SecretsPointer() {
       <p>Secrets live on the Connections page next to your other accounts. They're encrypted, never shown again after saving, and hidden in run logs. Use them in an HTTP request step as <code>{"{{ secrets.NAME }}"}</code>.</p>
       <Button onClick={() => navigate("/connections")}>Open Connections</Button>
     </article>
+  );
+}
+
+type SecurityInfo = {
+  has_password: boolean;
+  google_linked: boolean;
+  email: string;
+  sessions: Array<{ id: string; device: string; ip: string | null; signed_in_at: string; last_active_at: string; current: boolean; remembered: boolean }>;
+};
+
+/** Password (change, or set one for Google sign-ins) and every signed-in device, with sign-out. */
+function SecurityPanel() {
+  const qc = useQueryClient();
+  const sec = useQuery({ queryKey: ["security"], queryFn: () => api<SecurityInfo>("/me/security") });
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [done, setDone] = useState(false);
+  const pw = useMutation({
+    mutationFn: () => api<void>("/me/password", { method: "POST", body: { current_password: current || null, new_password: next } }),
+    onSuccess: () => {
+      setCurrent("");
+      setNext("");
+      setDone(true);
+      qc.invalidateQueries({ queryKey: ["security"] });
+    },
+  });
+  const signOut = useMutation({
+    mutationFn: (id: string | "others") =>
+      api<void>(id === "others" ? "/me/sessions/sign-out-others" : `/me/sessions/${id}`, { method: id === "others" ? "POST" : "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["security"] }),
+  });
+  const s = sec.data;
+  if (!s) return <article className="panel settingsForm">{sec.isError ? <FormError error={sec.error} /> : <p className="emptyNote">Loading…</p>}</article>;
+  const others = s.sessions.filter((x) => !x.current);
+  return (
+    <div className="securityStack">
+      <form
+        className="panel settingsForm"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setDone(false);
+          pw.mutate();
+        }}
+      >
+        <h2>{s.has_password ? "Change password" : "Set a password"}</h2>
+        <p>
+          {s.has_password
+            ? "Other devices are signed out when you change it, and we email you to confirm."
+            : `You sign in with Google. Set a password to also log in with ${s.email} and a password.`}
+        </p>
+        {s.has_password && (
+          <>
+            <label htmlFor="cur-pw">Current password</label>
+            <PasswordInput id="cur-pw" value={current} onChange={setCurrent} autoComplete="current-password" />
+          </>
+        )}
+        <label htmlFor="new-pw">New password</label>
+        <PasswordInput id="new-pw" value={next} onChange={setNext} autoComplete="new-password" />
+        <small className="fieldHelp">At least 8 characters. A few unrelated words work well.</small>
+        <FormError error={pw.error} />
+        {done && (
+          <p className="savedNote">
+            <Check /> Password {s.has_password ? "changed" : "set"}. Other devices were signed out.
+          </p>
+        )}
+        <div>
+          <Button type="submit" disabled={pw.isPending || next.length < 8 || (s.has_password && !current)}>
+            {pw.isPending ? "Saving…" : s.has_password ? "Change password" : "Set password"}
+          </Button>
+        </div>
+      </form>
+
+      <article className="panel settingsForm">
+        <h2>Signed-in devices</h2>
+        <p>
+          Every browser where you're logged in. Sign out any you don't recognise, then change your password.
+          {s.google_linked ? " Google sign-in is linked to this account." : ""}
+        </p>
+        <ul className="deviceList">
+          {s.sessions.map((d) => (
+            <li key={d.id}>
+              <div>
+                <b>
+                  {d.device} {d.current && <Badge tone="success">This device</Badge>}
+                </b>
+                <small>
+                  {d.ip ? `${d.ip} · ` : ""}last active {ago(d.last_active_at)} · signed in {formatDateTime(d.signed_in_at)}
+                  {d.remembered ? " · remembered for 30 days" : ""}
+                </small>
+              </div>
+              {!d.current && (
+                <Button variant="ghost" onClick={() => signOut.mutate(d.id)} disabled={signOut.isPending}>
+                  Sign out
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+        <FormError error={signOut.error} />
+        {others.length > 0 && (
+          <div>
+            <Button variant="secondary" onClick={() => signOut.mutate("others")} disabled={signOut.isPending}>
+              Sign out all other devices
+            </Button>
+          </div>
+        )}
+      </article>
+    </div>
   );
 }

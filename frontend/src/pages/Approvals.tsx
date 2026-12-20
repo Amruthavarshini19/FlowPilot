@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Check, Inbox, X } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Badge, Button } from "@/components/ui";
 import { FormError } from "@/components/forms";
 import { ago } from "@/components/run";
@@ -63,6 +63,8 @@ function ApprovalCard({ a }: { a: ApprovalItem }) {
 }
 
 export function Approvals() {
+  const navigate = useNavigate();
+  const { canEdit } = useWs();
   const [tab, setTab] = useState<"pending" | "done">("pending");
   const q = useApprovals(tab);
   const items = q.data?.items ?? [];
@@ -87,6 +89,17 @@ export function Approvals() {
         <div className="panel emptyState">
           <Inbox />
           <p>{tab === "pending" ? "Nothing is waiting for a decision." : "No decisions yet."}</p>
+          <small>
+            Add a “Wait for approval” step to any workflow. The request lands here and in the approver's inbox, with reminders and a backup approver if
+            nobody decides.
+          </small>
+          {canEdit && (
+            <div className="emptyActions">
+              <Button variant="secondary" onClick={() => navigate("/templates?open=leave_approval")}>
+                See the Leave approval template
+              </Button>
+            </div>
+          )}
         </div>
       )}
       <div className="approvalList">

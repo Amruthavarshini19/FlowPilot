@@ -91,3 +91,36 @@ def set_plan(body: PlanIn, request: Request, access: Admin, db: DB) -> dict:
     plans.change_plan(db, access.workspace, plan, access.user, ip=client_ip(request))
     db.commit()
     return plans.usage(db, access.workspace)
+
+
+@router.get("/{workspace_id}/getting-started")
+def getting_started(access: Viewer, db: DB) -> dict:
+    """The first-time checklist, ticked from what has really happened in this workspace."""
+    from sqlalchemy import exists, func, select
+
+    from app.models import Invitation, Membership, Run, RunStatus, Workflow
+
+    ws = access.workspace
+
+    def has(q) -> bool:
+        return bool(db.scalar(select(exists(q))))
+
+    members = db.scalar(select(func.count()).select_from(Membership).where(Membership.workspace_id == ws.id)) or 0
+    steps = [
+        {"key": "connect", "label": "Connect an app", "hint": "Google Sheets or a Slack channel, on Connections.",
+         "link": "/connections", "done": has(select(Connection.id).where(Connection.workspace_id == ws.id,
+                                                                          Connection.provider != "secret"))},
+        {"key": "create", "label": "Create a workflow", "hint": "From a template, or describe it and let AI draft it.",
+         "link": "/workflows?new=1", "done": has(select(Workflow.id).where(Workflow.workspace_id == ws.id))},
+        {"key": "test", "label": "Test it", "hint": "A test run shows every step without sending anything real.",
+         "link": "/workflows", "done": has(select(Run.id).where(Run.workspace_id == ws.id, Run.is_test.is_(True)))},
+        {"key": "publish", "label": "Publish it", "hint": "Publishing switches the workflow on.",
+         "link": "/workflows", "done": has(select(Workflow.id).where(Workflow.workspace_id == ws.id,
+                                                                    Workflow.active_version_id.is_not(None)))},
+        {"key": "live", "label": "See your first live run", "hint": "When a real event arrives, it shows up in Runs.",
+         "link": "/runs", "done": has(select(Run.id).where(Run.workspace_id == ws.id, Run.is_test.is_(False),
+                                                           Run.status == RunStatus.succeeded))},
+        {"key": "team", "label": "Invite a teammate", "hint": "Viewers can watch runs and approve requests.",
+         "link": "/team", "done": members > 1 or has(select(Invitation.id).where(Invitation.workspace_id == ws.id))},
+    ]  # fmt: skip
+    return {"steps": steps, "done": sum(s["done"] for s in steps), "total": len(steps)}

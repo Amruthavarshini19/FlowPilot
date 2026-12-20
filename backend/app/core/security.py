@@ -39,9 +39,11 @@ def needs_rehash(password_hash: str) -> bool:
     return _hasher.check_needs_rehash(password_hash)
 
 
-def create_access_token(user_id: uuid.UUID) -> str:
+def create_access_token(user_id: uuid.UUID, session_id: uuid.UUID | None = None) -> str:
     now = datetime.now(UTC)
     payload = {"sub": str(user_id), "iat": now, "exp": now + ACCESS_TOKEN_TTL, "type": "access"}
+    if session_id:
+        payload["sid"] = str(session_id)  # which signed-in device this is (Settings → Security)
     return jwt.encode(payload, get_settings().secret_key.get_secret_value(), algorithm="HS256")
 
 
@@ -60,6 +62,15 @@ def decode_access_token(token: str) -> uuid.UUID:
     if payload.get("type") != "access":
         raise TokenError("invalid_token")
     return uuid.UUID(payload["sub"])
+
+
+def session_id_of(token: str | None) -> str | None:
+    """The device id inside a valid access token, if any."""
+    try:
+        payload = jwt.decode(token or "", get_settings().secret_key.get_secret_value(), algorithms=["HS256"])
+    except jwt.InvalidTokenError:
+        return None
+    return payload.get("sid")
 
 
 def new_opaque_token() -> str:

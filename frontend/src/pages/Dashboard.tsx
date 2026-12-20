@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Activity, AlertTriangle, ArrowRight, History, LayoutTemplate, ShieldCheck, Sparkles, Workflow } from "lucide-react";
+import { Activity, AlertTriangle, ArrowRight, Check, History, LayoutTemplate, ShieldCheck, Sparkles, Workflow } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { Badge, Button, IconTile } from "@/components/ui";
@@ -100,6 +100,71 @@ function Stat({ label, value, note, icon, tone }: { label: string; value: string
   );
 }
 
+type Checklist = { steps: Array<{ key: string; label: string; hint: string; link: string; done: boolean }>; done: number; total: number };
+
+/** First steps, ticked from what has really happened in the workspace. Hides itself when done or dismissed. */
+function FirstSteps() {
+  const { base, ws } = useWs();
+  const id = ws?.id ?? "";
+  const navigate = useNavigate();
+  const key = `fp_checklist_hidden:${id}`;
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return localStorage.getItem(key) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const q = useQuery({ queryKey: ["getting-started", base], queryFn: () => api<Checklist>(`${base}/getting-started`), enabled: !!base && !hidden });
+  const c = q.data;
+  if (hidden || !c || c.done === c.total) return null;
+  const next = c.steps.find((s) => !s.done);
+  return (
+    <article className="panel firstSteps">
+      <div className="panelHead">
+        <div>
+          <h3>Get FlowPilot working for you</h3>
+          <p>
+            {c.done} of {c.total} done. Each step ticks itself when it really happens.
+          </p>
+        </div>
+        <Button
+          variant="ghost"
+          onClick={() => {
+            try {
+              localStorage.setItem(key, "1");
+            } catch {
+              /* ignore */
+            }
+            setHidden(true);
+          }}
+        >
+          Hide
+        </Button>
+      </div>
+      <div className="stepsBar" aria-hidden="true">
+        <i style={{ width: `${(c.done / c.total) * 100}%` }} />
+      </div>
+      <ol className="firstStepList">
+        {c.steps.map((st) => (
+          <li key={st.key} className={st.done ? "done" : st === next ? "next" : ""}>
+            <span className="tick">{st.done ? <Check /> : null}</span>
+            <div>
+              <b>{st.label}</b>
+              <small>{st.hint}</small>
+            </div>
+            {!st.done && (
+              <Button variant={st === next ? "primary" : "ghost"} onClick={() => navigate(st.link)}>
+                {st === next ? "Start" : "Open"} <ArrowRight />
+              </Button>
+            )}
+          </li>
+        ))}
+      </ol>
+    </article>
+  );
+}
+
 export function Dashboard() {
   const navigate = useNavigate();
   const { data: me } = useMe();
@@ -124,6 +189,7 @@ export function Dashboard() {
         </Button>
       </div>
 
+      <FirstSteps />
       {s && s.total_workflows === 0 && <GettingStarted goals={ws.data?.goals ?? []} />}
 
       <div className="statGrid">

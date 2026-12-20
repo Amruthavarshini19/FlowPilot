@@ -117,17 +117,18 @@ def _issue(
 ) -> IssuedSession:
     refresh = security.new_opaque_token()
     ttl = security.REFRESH_TTL_PERSISTENT if persistent else security.REFRESH_TTL_SESSION
+    family_id = family_id or uuid.uuid4()
     session = RefreshSession(
         user_id=user.id,
         token_hash=security.hash_token(refresh),
-        family_id=family_id or uuid.uuid4(),
+        family_id=family_id,
         persistent=persistent,
         expires_at=now() + ttl,
         user_agent=(user_agent or "")[:300] or None,
         ip=ip,
     )
     db.add(session)
-    return IssuedSession(security.create_access_token(user.id), refresh, persistent, session.expires_at)
+    return IssuedSession(security.create_access_token(user.id, family_id), refresh, persistent, session.expires_at)
 
 
 def login(

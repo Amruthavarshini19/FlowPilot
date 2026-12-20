@@ -22,6 +22,18 @@ def send_run_alert(run_id: str) -> bool:
             return False
         wf = db.get(Workflow, run.workflow_id)
         ws = db.get(Workspace, run.workspace_id)
+        if wf is not None:
+            from app.models import Role
+            from app.services import notifications
+
+            what = {"failed": "failed", "unknown": "has an unknown outcome"}.get(run.status.value, "needs attention")
+            users = notifications.member_ids(db, run.workspace_id, roles=(Role.admin,))
+            if wf.created_by_id:
+                users.append(wf.created_by_id)
+            notifications.notify(db, users, workspace_id=run.workspace_id, kind="run_failed",
+                                 title=f"“{wf.name}” {what}", body=run.attention_reason, link=f"/runs/{run.short_id}",
+                                 group_key=f"run_failed:{wf.id}")  # fmt: skip
+            db.commit()
         settings = (ws.alert_settings if ws else None) or {}
         recipients = admin_emails(db, run.workspace_id) if settings.get("email_admins", True) else []
         slack_id = settings.get("slack_connection_id")

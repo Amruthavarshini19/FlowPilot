@@ -70,6 +70,18 @@ def usage_notice(workspace_id: str, meter: str, level: str, used: int, limit: in
         month = plans.period(ws)[0].astimezone(ZoneInfo(ws.timezone or "Asia/Kolkata"))
         month = month.strftime("%B")
         name = ws.name
+        from app.models import Role
+        from app.services import notifications
+
+        what_ = {"runs": "runs", "ai_calls": "AI calls", "active_workflows": "active workflows", "seats": "seats"}[
+            meter
+        ]
+        title = (f"All {limit:,} {what_} for {month} are used" if level == "full"
+                 else f"{round(used * 100 / limit)}% of this month's {what_} used")  # fmt: skip
+        notifications.notify(db, notifications.member_ids(db, ws.id, roles=(Role.admin,)), workspace_id=ws.id,
+                             kind="usage", title=title, body=f"{used:,} of {limit:,} on the {p.label} plan.",
+                             link="/billing", group_key=f"usage:{meter}:{level}:{month}")  # fmt: skip
+        db.commit()
     if not to:
         return
     what = {"runs": "runs", "ai_calls": "AI calls", "active_workflows": "active workflows", "seats": "seats"}[meter]

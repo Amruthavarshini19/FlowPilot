@@ -15,6 +15,7 @@ from app.models.account import (
 )
 from app.models.ai import AiCall
 from app.models.connection import Connection, ConnectionStatus
+from app.models.notification import Notification
 from app.models.team import Approval, ApprovalStatus, Invitation
 from app.models.workflow import (
     TERMINAL_RUN_STATUSES,
@@ -30,6 +31,7 @@ from app.models.workflow import (
 )
 
 __all__ = [
+    "Notification",
     "AiCall",
     "Approval",
     "ApprovalStatus",

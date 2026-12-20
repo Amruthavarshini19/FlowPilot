@@ -31,10 +31,13 @@ def workspace_channel(workspace_id) -> str:
 
 
 def _collect(session: Session, _flush_context) -> None:
-    from app.models import Run, StepRun
+    from app.models import Notification, Run, StepRun
 
     changes: dict = session.info.setdefault(_KEY, {})
     for obj in list(session.new) + list(session.dirty):
+        if isinstance(obj, Notification) and obj.workspace_id is not None:
+            changes[("notification", obj.workspace_id)] = (obj.workspace_id, "notification")
+            continue
         if isinstance(obj, Run) and obj.id is not None:
             changes[obj.id] = (obj.workspace_id, getattr(obj.status, "value", obj.status))
         elif isinstance(obj, StepRun) and obj.run_id is not None:
@@ -51,6 +54,9 @@ def _publish(session: Session) -> None:
         r = get_redis()
         with r.pipeline(transaction=False) as pipe:
             for run_id, (workspace_id, status) in changes.items():
+                if isinstance(run_id, tuple):  # a notification: only the workspace stream cares
+                    pipe.publish(workspace_channel(workspace_id), json.dumps({"notification": True}))
+                    continue
                 msg = json.dumps({"run_id": str(run_id), "status": status})
                 pipe.publish(run_channel(run_id), msg)
                 if workspace_id is not None:

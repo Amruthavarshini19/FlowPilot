@@ -175,7 +175,7 @@ def test_google_oauth_flow(client, ws, fake_google):
     assert back.status_code == 303
     assert back.headers["location"].startswith("http://localhost:5173/connections?connected=google")
     items = client.get(f"{api(ws)}/connections").json()["items"]
-    assert [(c["account"], c["status"]) for c in items] == [("amruthavpt@gmail.com", "healthy")]
+    assert [(c["account"], c["status"]) for c in items] == [("owner@example.com", "healthy")]
     with SessionLocal() as db:  # tokens are stored encrypted, never in plain text
         assert "tok-new" not in db.query(Connection).one().credentials_enc
     # The same state can't be used twice.

@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Activity,
   AlertTriangle,
-  Bell,
   Check,
   ChevronDown,
   CreditCard,
@@ -25,10 +24,15 @@ import {
 } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { type Screen } from "@/lib/screens";
+
+const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 import { Logo, Button } from "@/components/ui";
 import { initials, planLabel, roleLabel } from "@/lib/format";
 import { useLogout, useMe, useWorkspace } from "@/lib/session";
 import { useLiveWorkspace } from "@/lib/live";
+import { useDismiss } from "@/lib/useDismiss";
+import { CommandPalette } from "@/components/CommandPalette";
+import { NotificationBell } from "@/components/Notifications";
 import { useApprovals, useRunCounts, useUsage, useWs } from "@/lib/queries";
 
 export const navItems: Array<[Screen, string, React.ReactNode]> = [
@@ -39,21 +43,6 @@ export const navItems: Array<[Screen, string, React.ReactNode]> = [
 ];
 
 /** Closes a popover when clicking outside it or pressing Escape. */
-function useDismiss(open: boolean, close: () => void) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && close();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open, close]);
-  return ref;
-}
 
 function WorkspaceSwitcher() {
   const navigate = useNavigate();
@@ -164,6 +153,34 @@ export function AppShell({ screen, go, light, toggleTheme, children }: { screen:
   const attention = counts.data?.needs_attention ?? 0;
   const { isAdmin, canEdit } = useWs();
   const waiting = useApprovals("pending").data?.pending_for_me ?? 0;
-  const visible = navItems.filter(([s]) => s !== "audit" || isAdmin); // the audit log is for admins
-  return <div className="appShell"><aside><div className="sideTop"><Logo /><Button variant="ghost" aria-label="Collapse menu"><Menu /></Button></div><WorkspaceSwitcher /><nav>{visible.map(([s,n,i])=><button className={screen===s?"active":""} onClick={()=>go(s)} key={s} title={n}>{i}<span>{n}</span>{s==="runs"&&attention>0&&<b className="count" title={`${attention} need attention`}>{attention}</b>}{s==="approvals"&&waiting>0&&<b className="count info" title={`${waiting} waiting for you`}>{waiting}</b>}</button>)}</nav><UserMenu /></aside><div className="appMain"><header className="topbar"><div className="search"><Search /><input placeholder="Search workflows, runs, people..." /><kbd>⌘ K</kbd></div>{canEdit&&<Button onClick={()=>go("builder")}><Plus /> Create workflow</Button>}<Button variant="ghost" aria-label="Notifications"><Bell /></Button><Button variant="ghost" onClick={toggleTheme} aria-label="Toggle theme">{light?<Moon />:<Sun />}</Button><span className="avatar">{me ? initials(me.user.name) : ""}</span></header><main><UsageBanner />{children}</main></div></div>;
+  const visible = navItems.filter(([s]) => s !== "design" && (s !== "audit" || isAdmin)); // the audit log is for admins
+  const [palette, setPalette] = useState(false);
+  const closePalette = useCallback(() => setPalette(false), []);
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem("fp_sidebar") === "collapsed";
+    } catch {
+      return false;
+    }
+  });
+  const toggleCollapsed = () =>
+    setCollapsed((c) => {
+      try {
+        localStorage.setItem("fp_sidebar", c ? "open" : "collapsed");
+      } catch {
+        /* private browsing: just don't remember it */
+      }
+      return !c;
+    });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPalette((p) => !p);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  return <div className={`appShell${collapsed ? " collapsed" : ""}`}><aside><div className="sideTop"><Logo /><Button variant="ghost" aria-label={collapsed ? "Expand menu" : "Collapse menu"} aria-pressed={collapsed} onClick={toggleCollapsed}><Menu /></Button></div><WorkspaceSwitcher /><nav>{visible.map(([s,n,i])=><button className={screen===s?"active":""} onClick={()=>go(s)} key={s} title={n}>{i}<span>{n}</span>{s==="runs"&&attention>0&&<b className="count" title={`${attention} need attention`}>{attention}</b>}{s==="approvals"&&waiting>0&&<b className="count info" title={`${waiting} waiting for you`}>{waiting}</b>}</button>)}</nav><UserMenu /></aside><div className="appMain"><header className="topbar"><button type="button" className="search" onClick={()=>setPalette(true)} aria-label="Search (Ctrl K)"><Search /><span>Search workflows, runs, people…</span><kbd>{isMac ? "⌘" : "Ctrl"} K</kbd></button>{canEdit&&<Button onClick={()=>go("builder")}><Plus /> Create workflow</Button>}<NotificationBell /><Button variant="ghost" onClick={toggleTheme} aria-label="Toggle theme">{light?<Moon />:<Sun />}</Button><span className="avatar">{me ? initials(me.user.name) : ""}</span></header><main><UsageBanner />{children}</main></div><CommandPalette open={palette} onClose={closePalette} /></div>;
 }

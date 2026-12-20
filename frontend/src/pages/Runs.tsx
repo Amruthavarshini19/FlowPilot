@@ -106,6 +106,14 @@ export function Runs() {
           <div className="emptyState">
             <h3>{tab === "attention" ? "Nothing needs attention" : "No runs yet"}</h3>
             <p>{tab === "attention" ? "Failed or uncertain runs appear here until someone replays or dismisses them." : "Runs appear here the moment a workflow starts: from a webhook, a schedule or a test run."}</p>
+            {tab !== "attention" && (
+              <div className="emptyActions">
+                <Button onClick={() => navigate("/workflows")}>Open a workflow and test it</Button>
+                <Button variant="ghost" onClick={() => navigate("/templates")}>
+                  Browse templates
+                </Button>
+              </div>
+            )}
           </div>
         ) : (
           <table>

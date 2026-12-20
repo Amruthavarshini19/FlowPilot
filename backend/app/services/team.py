@@ -102,6 +102,13 @@ def invite(db: Session, ws: Workspace, inviter: User, email_addr: str, role: Rol
     db.flush()
     audit.record(db, "member.invited", actor_id=inviter.id, workspace_id=ws.id, object_type="invitation",
                  object_id=inv.id, summary={"email": inv.email, "role": role.value}, ip=ip)  # fmt: skip
+    existing = db.scalar(select(User.id).where(func.lower(User.email) == inv.email))
+    if existing:
+        from app.services import notifications
+
+        notifications.notify(db, [existing], workspace_id=None, kind="invitation",
+                             title=f"{inviter.name} invited you to {ws.name}",
+                             body=f"As {role.value}. Open the invitation email to join.")  # fmt: skip
     msg = _invite_email(inv, ws, inviter, token)
     _after_commit(db, lambda: email.queue(msg))
     return inv

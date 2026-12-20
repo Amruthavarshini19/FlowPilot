@@ -3,7 +3,10 @@ import { Activity, ArrowRight, Check, FileText, IndianRupee, Moon, Play, Receipt
 import { cx } from "@/lib/cx";
 import { type Screen } from "@/lib/screens";
 import { useMe } from "@/lib/session";
+import { Link } from "react-router-dom";
 import { BrandLogo, Logo, Button, Badge, IconTile, integrations, MiniWorkflow } from "@/components/ui";
+
+const LIVE = ["Gmail", "Google Sheets", "Slack"];
 
 export function Landing({ go, light, toggleTheme }: { go: (s: Screen) => void; light: boolean; toggleTheme: () => void }) {
   const { data: me } = useMe();
@@ -42,7 +45,7 @@ export function Landing({ go, light, toggleTheme }: { go: (s: Screen) => void; l
       <section className="hero">
         <div className="heroGlow" />
         <div className="heroParticles">{Array.from({ length: 10 }).map((_, i) => <i key={i} />)}</div>
-        <div className="eyebrows"><Badge>Made in India</Badge><Badge>UPI & GST ready</Badge></div>
+        <div className="eyebrows"><Badge>Made in India</Badge><Badge>IST · ₹ · lakh formats</Badge></div>
         <h1>Automate your work with<br /><em>intelligent workflows</em></h1>
         <p>Build automations by dragging boxes or simply typing what you want. FlowPilot runs them reliably, retries failures, and explains what went wrong.</p>
         <div className="heroActions"><Button onClick={() => go("signup")}>Get started <ArrowRight /></Button><a className="button secondary" href="#features"><Play /> See how it works</a></div>
@@ -78,22 +81,22 @@ export function Landing({ go, light, toggleTheme }: { go: (s: Screen) => void; l
       </section>
 
       <section id="integrations" className="integrationSection">
-        <div><label>ONE CONNECTED WORKSPACE</label><h2>Connect your favourite<br /><em>tools in minutes</em></h2><p>Secure, guided connections. No fragile scripts or hidden credentials.</p><Button variant="secondary" onClick={() => go("connections")}>Explore integrations</Button></div>
-        <div className="orbit"><div className="orbitRing r1" /><div className="orbitRing r2" /><div className="orbitCenter"><Logo compact /></div>{integrations.map((n,i) => <span key={n} className={`orbitIcon oi${i}`} title={n}><BrandLogo name={n} /></span>)}</div>
+        <div><label>ONE CONNECTED WORKSPACE</label><h2>Connect your favourite<br /><em>tools in minutes</em></h2><p>Secure, guided connections. No fragile scripts or hidden credentials.</p><p className="liveNote"><b>Live today:</b> email (Gmail), Google Sheets, Slack, webhooks and any app with an API. <b>Coming soon:</b> WhatsApp, Razorpay, Zoho, Tally and Shopify.</p><Button variant="secondary" onClick={() => go("connections")}>Explore integrations</Button></div>
+        <div className="orbit"><div className="orbitRing r1" /><div className="orbitRing r2" /><div className="orbitCenter"><Logo compact /></div>{integrations.map((n,i) => <span key={n} className={`orbitIcon oi${i}${LIVE.includes(n) ? "" : " soonIcon"}`} title={LIVE.includes(n) ? n : `${n} (coming soon)`}><BrandLogo name={n} /></span>)}</div>
       </section>
 
       <section id="pricing" className="section pricing">
-        <div className="sectionTitle"><label>SIMPLE PRICING</label><h2>Start small. Scale when<br /><em>the value is clear</em></h2><Badge>Monthly · Save 20% yearly</Badge></div>
+        <div className="sectionTitle"><label>SIMPLE PRICING</label><h2>Start small. Scale when<br /><em>the value is clear</em></h2><Badge>Free to start · no card needed</Badge></div>
         <div className="priceGrid">{[
-          ["Starter", "₹0", ["100 runs / month", "3 workflows", "Basic AI"]],
-          ["Pro", "₹799", ["10,000 runs / month", "Unlimited workflows", "AI builder, retries & alerts"]],
-          ["Business", "₹2,499", ["1,00,000 runs / month", "Roles & audit logs", "15 team members"]],
+          ["Starter", "₹0", ["100 runs / month", "3 active workflows", "300 AI calls · 2 members"]],
+          ["Pro", "₹799", ["10,000 runs / month", "Unlimited workflows", "5,000 AI calls · 5 members"]],
+          ["Business", "₹2,499", ["1,00,000 runs / month", "Unlimited workflows", "25,000 AI calls · 15 members"]],
         ].map(([name, price, items], i) => <article className={cx("priceCard", i===1 && "popular")} key={name as string}>{i===1 && <Badge tone="success">MOST POPULAR</Badge>}<h3>{name}</h3><div className="price">{price}<small>/month</small></div>{(items as string[]).map(x => <p key={x}><Check />{x}</p>)}<Button variant={i===1 ? "primary" : "secondary"} onClick={() => go("signup")}>Start {name}</Button></article>)}</div>
         <small>Prices exclude GST.</small>
       </section>
 
       <section className="cta"><Sparkles /><h2>Ready to put your busywork<br />on autopilot?</h2><p>Create your first reliable automation in minutes.</p><Button onClick={() => go("signup")}>Get started for free <ArrowRight /></Button></section>
-      <footer><div className="footerBrand"><Logo /><p>Reliable automation for ambitious Indian teams.</p><Badge>Made in India</Badge></div><div className="footerLinks"><span>Product</span><span>Company</span><span>Resources</span><span>Privacy</span></div><small>© 2026 FlowPilot Technologies Pvt. Ltd.</small></footer>
+      <footer><div className="footerBrand"><Logo /><p>Reliable automation for ambitious Indian teams.</p><Badge>Made in India</Badge></div><div className="footerLinks"><a href="#features">Product</a><a href="#pricing">Pricing</a><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link></div><small>© 2026 FlowPilot</small></footer>
     </div>
   );
 }

@@ -187,7 +187,7 @@ class FakeGoogle:
                             return self._send(400, {"error": "invalid_grant"})
                         g.valid_tokens.add("tok-refreshed")
                         return self._send(200, {"access_token": "tok-refreshed", "expires_in": 3600})
-                    id_token = jwt_encode({"email": "amruthavpt@gmail.com"})
+                    id_token = jwt_encode({"email": "owner@example.com"})
                     g.valid_tokens.add("tok-new")
                     return self._send(
                         200,
@@ -291,7 +291,7 @@ def add_google_connection(ws_id: str, *, access="tok-1", refresh="ref-1", expire
         c = Connection(
             workspace_id=ws_id,
             provider="google",
-            account="amruthavpt@gmail.com",
+            account="owner@example.com",
             scopes="openid email https://www.googleapis.com/auth/spreadsheets",
             credentials_enc=crypto.encrypt(
                 _json.dumps(

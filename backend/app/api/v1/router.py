@@ -10,7 +10,9 @@ from app.api.v1 import (
     hooks,
     live,
     me,
+    notifications,
     runs,
+    search,
     team,
     workflows,
     workspaces,
@@ -30,3 +32,5 @@ api_router.include_router(team.router)
 api_router.include_router(audit.router)
 api_router.include_router(approvals.router)
 api_router.include_router(ai.router)
+api_router.include_router(search.router)
+api_router.include_router(notifications.router)

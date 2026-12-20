@@ -132,6 +132,13 @@ def _notify(db: Session, a: Approval, run: Run, *, who: str, kind: str, tester_e
             return
         lines.insert(0, f"This is a test run: in a live run this would go to {to}.")
         to, subject = tester_email, f"[TEST] {subject}"
+    if not run.is_test:
+        from app.services import notifications
+
+        uid = notifications.member_by_email(db, a.workspace_id, to)
+        if uid:
+            notifications.notify(db, [uid], workspace_id=a.workspace_id, kind="approval_requested", title=subject,
+                                 body=a.details or None, link="/approvals")  # fmt: skip
     msg = email.button_email(to, subject, lines, "Approve", _link(token) + "?decision=approved",
                              extra_buttons=[("Reject", _link(token) + "?decision=rejected")])  # fmt: skip
     _after_commit(db, lambda: email.queue(msg))

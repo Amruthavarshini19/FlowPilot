@@ -82,9 +82,10 @@ export function useLiveWorkspace(base: string) {
       if (pending) return;
       pending = setTimeout(() => {
         pending = undefined;
-        for (const key of ["runs", "run-counts", "stats", "workflows", "workflow", "approvals", "usage"]) {
+        for (const key of ["runs", "run-counts", "stats", "workflows", "workflow", "approvals", "usage", "getting-started"]) {
           void qc.invalidateQueries({ queryKey: [key, base] });
         }
+        void qc.invalidateQueries({ queryKey: ["notifications"] });
       }, 750);
     };
     const stream = openStream(`${API_BASE}${base}/events`, { runs: refresh, ready: () => {} }, setWorkspaceLive);

@@ -18,8 +18,8 @@ import { WorkflowEditor } from "@/pages/WorkflowEditor";
 import { Runs } from "@/pages/Runs";
 import { RunDetail } from "@/pages/RunDetail";
 import { Connections } from "@/pages/Connections";
-import { SimplePage } from "@/pages/SimplePage";
 import { Billing } from "@/pages/Billing";
+import { Privacy, Terms } from "@/pages/Legal";
 import { GoogleDone } from "@/pages/auth/GoogleButton";
 import { Team } from "@/pages/Team";
 import { Settings } from "@/pages/Settings";
@@ -81,6 +81,8 @@ export default function App() {
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/auth/done" element={<GoogleDone />} />
+      <Route path="/privacy" element={<Privacy />} />
+      <Route path="/terms" element={<Terms />} />
       <Route path={screenPaths.verify} element={<Guard need="unverified"><Verify /></Guard>} />
       <Route path={screenPaths.onboarding} element={<Guard need="verified"><Onboarding /></Guard>} />
 
@@ -99,7 +101,7 @@ export default function App() {
       <Route path="/approve/:token" element={<ApprovePage />} />
       <Route path="/billing" element={shell("billing", <Billing />)} />
       <Route path="/settings" element={shell("settings", <Settings />)} />
-      <Route path="/design" element={shell("design", <SimplePage screen="design" go={go} />)} />
+      <Route path="/design" element={<Navigate to="/dashboard" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

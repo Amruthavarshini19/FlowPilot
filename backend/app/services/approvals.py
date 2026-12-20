@@ -75,6 +75,14 @@ def decide(db: Session, a: Approval, decision: str, comment: str | None, *, by_e
     audit.record(db, f"approval.{decision}", actor_id=by_user_id, workspace_id=a.workspace_id, object_type="approval",
                  object_id=a.id, summary={"title": a.title, "by": by_email, "via": via,
                                           "comment": a.comment or ""}, ip=ip)  # fmt: skip
+    run = db.get(Run, a.run_id)
+    wf = db.get(Workflow, run.workflow_id) if run else None
+    if wf and wf.created_by_id and wf.created_by_id != by_user_id and not a.is_test:
+        from app.services import notifications
+
+        notifications.notify(db, [wf.created_by_id], workspace_id=a.workspace_id, kind="approval_decided",
+                             title=f"{a.title}: {decision} by {by_email}", body=a.comment,
+                             link=f"/runs/{run.short_id}")  # fmt: skip
     _wake(db, a.run_id)
     return a
 
