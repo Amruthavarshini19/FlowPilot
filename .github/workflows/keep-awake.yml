@@ -1,0 +1,19 @@
+# Keeps FlowPilot's free Render service awake during the Indian day (~8:30 AM to 12:20 AM IST).
+# The workspace's 750 free hours a month are shared with TaskFlow, so this uses about 500 of them.
+# Outside these hours it sleeps; the first visit or webhook wakes it in about a minute.
+name: Keep FlowPilot awake
+
+on:
+  schedule:
+    - cron: "*/10 3-18 * * *"
+  workflow_dispatch: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping the health check
+        run: |
+          curl -fsS --retry 3 --retry-delay 20 --max-time 90 \
+            https://flowpilot-api-jsd5.onrender.com/api/v1/health
